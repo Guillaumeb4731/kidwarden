@@ -1,0 +1,14 @@
+[package]
+name = "kidwarden-core"
+description = "KidWarden : modèle de configuration, validation et protocole"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

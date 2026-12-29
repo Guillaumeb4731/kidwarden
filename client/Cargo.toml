@@ -1,0 +1,12 @@
+[package]
+name = "kidwarden-client"
+description = "KidWarden : client du socket de kidwardend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kidwarden-core.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time"] }

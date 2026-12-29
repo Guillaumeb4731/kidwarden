@@ -1,0 +1,163 @@
+// Forme des données échangées avec le démon kidwardend.
+// À garder en accord avec les structures Rust de rust/core/src.
+
+// ---------- configuration (core/src/config.rs) ----------
+
+export type Day = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+export type Engine = "google" | "youtube" | "bing" | "duckduckgo" | "qwant" | "brave" | "ecosia" | "lilo";
+export type FilterMode = "blacklist" | "whitelist";
+
+/// Limites d'un jour ; une clé absente = sans limite. (core/src/schedule.rs)
+export interface DayLimits {
+  minutes?: number;
+  web_minutes?: number;
+  hours?: string[]; // « 08:00-12:00 »
+}
+
+export interface UserConfig {
+  privileged: boolean;
+  time_limits: boolean;
+  schedule: Record<Day, DayLimits>;
+}
+
+export interface Config {
+  version: number;
+  filtering: {
+    enabled: boolean;
+    mode: FilterMode;
+    blacklist: string[];
+    whitelist: string[];
+    blocked_domains: string[];
+    allowed_domains: string[];
+  };
+  safesearch: Record<Engine, boolean>;
+  time_limits: { enabled: boolean };
+  privileged: { enabled: boolean };
+  updates: { auto: boolean; interval_days: number };
+  dns: { servers: string[]; log: boolean }; // pas réglable dans l'interface, renvoyé tel quel
+  users: Record<string, UserConfig>;
+}
+
+// ---------- état du démon (core/src/protocol.rs et lists.rs ; dates en secondes depuis 1970) ----------
+
+export interface Dns {
+  wanted: boolean;
+  reason: string | null;
+  service: string | null;
+  responding: boolean;
+  listen: string[];
+  applied: number | null;
+  blocked: number;
+  allowed: number;
+  missing: string[];
+  safesearch_pending: string[];
+  last_error: string | null;
+}
+
+export interface Firewall {
+  managed: boolean;
+  active: boolean;
+  filtered_users: string[];
+  blocked_ipv4: number;
+  blocked_ipv6: number;
+  applied: number | null;
+  last_error: string | null;
+  warnings: string[];
+}
+
+export interface Lists {
+  running: boolean;
+  step: string | null;
+  last_check: number | null;
+  last_attempt: number | null;
+  last_error: string | null;
+  warnings: string[];
+  built: number | null;
+  categories: number;
+}
+
+/// Utilisation du jour d'un compte.
+export interface UserTime {
+  name: string;
+  admin: boolean;
+  session: boolean;
+  allowed: boolean;
+  minutes: number;
+  max_minutes: number | null;
+  web_minutes: number;
+  max_web_minutes: number | null;
+  remaining: number | null;
+  locked: boolean;
+  web_blocked: boolean;
+}
+
+export interface Status {
+  daemon_version: string;
+  config_path: string;
+  revision: number;
+  filtering_enabled: boolean;
+  mode: FilterMode;
+  time_limits_enabled: boolean;
+  config_error: string | null;
+  uptime_secs: number;
+  lists: Lists;
+  dns: Dns;
+  firewall: Firewall;
+  hours: { enabled: boolean; users: UserTime[]; last_error: string | null };
+}
+
+export interface Category {
+  name: string;
+  description_en: string;
+  description_fr: string;
+  blacklist: boolean;
+  whitelist: boolean;
+  default_selected: boolean;
+  available: boolean;
+  entries: number;
+}
+
+export interface SystemUser {
+  name: string;
+  uid: number;
+}
+
+// ---------- messages (core/src/protocol.rs) ----------
+
+export interface DaemonError {
+  type: "error";
+  code: "auth_required" | "not_authorized" | "conflict" | "bad_request" | "internal";
+  message: string;
+}
+
+/// Requêtes sans paramètre et leur réponse normale.
+interface SimpleReplies {
+  hello: { type: "hello"; protocol: number; daemon_version: string; uid: number; authorized: boolean };
+  authenticate: { type: "authorized" };
+  status: { type: "status" } & Status;
+  catalog: { type: "catalog"; categories: Category[] };
+  list_users: { type: "users"; users: SystemUser[] };
+  get_config: { type: "config"; config: Config; revision: number };
+  update_lists: { type: "lists" } & Lists;
+}
+
+interface SetConfig {
+  op: "set_config";
+  config: Config;
+  revision: number;
+}
+
+type SaveReply = { type: "saved"; revision: number } | { type: "invalid"; issues: { path: string; message: string }[] };
+
+export type Request = { op: keyof SimpleReplies } | SetConfig;
+
+/// Réponse attendue pour une requête R : TypeScript la déduit de « op ».
+export type Reply<R extends Request> =
+  | DaemonError
+  | (R["op"] extends keyof SimpleReplies ? SimpleReplies[R["op"]] : SaveReply);
+
+declare global {
+  interface Window {
+    __TAURI__: { core: { invoke(command: "request", args: { req: Request }): Promise<unknown> } };
+  }
+}

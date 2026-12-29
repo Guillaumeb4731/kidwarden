@@ -1,0 +1,590 @@
+//! Configuration de KidWarden : un seul fichier TOML, lu et écrit par le démon.
+//!
+//! Exemple :
+//!
+//! ```toml
+//! version = 1
+//!
+//! [filtering]
+//! enabled = true
+//! mode = "blacklist"
+//! blacklist = ["adult", "malware"]
+//! blocked_domains = ["exemple.com"]
+//!
+//! [time_limits]
+//! enabled = true
+//!
+//! [users.enfant]
+//! time_limits = true
+//!
+//! [users.enfant.schedule.monday]
+//! minutes = 120
+//! hours = ["08:00-12:00", "14:00-20:00"]
+//! ```
+
+use crate::catalog::CATALOG;
+use crate::schedule::{DAY_KEYS, Week};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Version du format de fichier.
+pub const CONFIG_VERSION: u32 = 1;
+
+/// Catégories cochées par défaut (celles de « Réinitialiser les catégories » de CTparental,
+/// sans « ossi » : les domaines ajoutés à la main sont dans `blocked_domains`).
+pub const DEFAULT_BLACKLIST: &[&str] = &[
+    "adult",
+    "adultsearchengine",
+    "agressif",
+    "bitcoin",
+    "ct_doh_dot_doq",
+    "ctparental",
+    "cryptojacking",
+    "dangerous_material",
+    "dating",
+    "ddos",
+    "doh",
+    "drogue",
+    "gambling",
+    "hacking",
+    "malware",
+    "marketingware",
+    "mixed_adult",
+    "pgl_yoyo_org",
+    "phishing",
+    "publicite",
+    "redirector",
+    "sect",
+    "stalkerware",
+    "strict_redirector",
+    "strong_redirector",
+    "tor_nodes",
+    "tricheur",
+    "vpn",
+    "warez",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    #[serde(default = "config_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub filtering: Filtering,
+    #[serde(default)]
+    pub safesearch: SafeSearch,
+    #[serde(default)]
+    pub time_limits: TimeLimits,
+    #[serde(default)]
+    pub privileged: Privileged,
+    #[serde(default)]
+    pub updates: Updates,
+    #[serde(default)]
+    pub dns: Dns,
+    /// Réglages par compte, repérés par leur nom de connexion.
+    #[serde(default)]
+    pub users: BTreeMap<String, User>,
+}
+
+fn config_version() -> u32 {
+    CONFIG_VERSION
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            version: CONFIG_VERSION,
+            filtering: Filtering::default(),
+            safesearch: SafeSearch::default(),
+            time_limits: TimeLimits::default(),
+            privileged: Privileged::default(),
+            updates: Updates::default(),
+            dns: Dns::default(),
+            users: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// Tout est permis sauf les catégories et domaines bloqués.
+    #[default]
+    Blacklist,
+    /// Tout est bloqué sauf les catégories et domaines permis.
+    Whitelist,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Filtering {
+    pub enabled: bool,
+    pub mode: Mode,
+    /// Catégories bloquées en mode liste noire.
+    pub blacklist: Vec<String>,
+    /// Catégories permises en mode liste blanche.
+    pub whitelist: Vec<String>,
+    /// Domaines toujours bloqués (et leurs sous-domaines).
+    pub blocked_domains: Vec<String>,
+    /// Domaines toujours permis (et leurs sous-domaines).
+    pub allowed_domains: Vec<String>,
+}
+
+impl Default for Filtering {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            mode: Mode::Blacklist,
+            blacklist: DEFAULT_BLACKLIST.iter().map(|s| s.to_string()).collect(),
+            whitelist: Vec::new(),
+            blocked_domains: Vec::new(),
+            allowed_domains: Vec::new(),
+        }
+    }
+}
+
+/// Recherche sécurisée forcée, moteur par moteur.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SafeSearch {
+    pub google: bool,
+    pub youtube: bool,
+    pub bing: bool,
+    pub duckduckgo: bool,
+    pub qwant: bool,
+    pub brave: bool,
+    pub ecosia: bool,
+    pub lilo: bool,
+}
+
+impl Default for SafeSearch {
+    fn default() -> Self {
+        Self {
+            google: true,
+            youtube: true,
+            bing: true,
+            duckduckgo: true,
+            qwant: true,
+            brave: true,
+            ecosia: true,
+            lilo: true,
+        }
+    }
+}
+
+/// Horaires et temps maximum, appliqués aux comptes qui ont `time_limits = true`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TimeLimits {
+    pub enabled: bool,
+}
+
+/// Comptes privilégiés : ceux qui ont `privileged = true` ne sont pas filtrés.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Privileged {
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Updates {
+    /// Mise à jour automatique des listes.
+    pub auto: bool,
+    /// Intervalle entre deux mises à jour, en jours (1 à 30).
+    pub interval_days: u8,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            auto: true,
+            interval_days: 7,
+        }
+    }
+}
+
+/// Résolveur filtrant (dnscrypt-proxy).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Dns {
+    /// Serveurs DNS chiffrés utilisés, par leur nom dans la liste publique de
+    /// dnscrypt-proxy (https://dnscrypt.info/public-servers).
+    pub servers: Vec<String>,
+    /// Journal des requêtes, des noms inexistants et des noms bloqués
+    /// (/var/log/kidwarden-dnscrypt).
+    pub log: bool,
+}
+
+/// Serveurs de CTparental : ceux de Google et de Cloudflare.
+pub const DEFAULT_DNS_SERVERS: &[&str] = &["google", "cloudflare"];
+
+impl Default for Dns {
+    fn default() -> Self {
+        Self {
+            servers: DEFAULT_DNS_SERVERS.iter().map(|s| s.to_string()).collect(),
+            log: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct User {
+    /// Non filtré quand les comptes privilégiés sont activés.
+    pub privileged: bool,
+    /// Horaires et temps maximum appliqués à ce compte.
+    pub time_limits: bool,
+    pub schedule: Week,
+}
+
+/// Un problème trouvé dans la configuration : où, et quoi (en français).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issue {
+    pub path: String,
+    pub message: String,
+}
+
+impl std::fmt::Display for Issue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} : {}", self.path, self.message)
+    }
+}
+
+/// Ce que la validation connaît du système.
+#[derive(Debug, Clone, Default)]
+pub struct Context {
+    /// Catégories de liste noire disponibles.
+    pub blacklist: BTreeSet<String>,
+    /// Catégories de liste blanche disponibles.
+    pub whitelist: BTreeSet<String>,
+    /// Comptes du système ; `None` : non vérifié.
+    pub users: Option<BTreeSet<String>>,
+    /// Vérifier que les catégories existent ; sinon, seulement que leur nom est
+    /// bien formé (fichier modifié à la main : une catégorie inconnue est ignorée).
+    pub check_categories: bool,
+}
+
+impl Context {
+    /// Catégories du catalogue intégré.
+    pub fn from_catalog() -> Self {
+        let mut ctx = Self {
+            check_categories: true,
+            ..Self::default()
+        };
+        for (name, _, _, white) in CATALOG {
+            if *white {
+                ctx.whitelist.insert(name.to_string());
+            } else {
+                ctx.blacklist.insert(name.to_string());
+            }
+        }
+        ctx
+    }
+
+    /// Ajoute une catégorie des listes téléchargées.
+    pub fn add_category(&mut self, name: &str, blacklist: bool, whitelist: bool) {
+        if blacklist {
+            self.blacklist.insert(name.to_owned());
+        }
+        if whitelist {
+            self.whitelist.insert(name.to_owned());
+        }
+    }
+}
+
+impl Config {
+    /// Lit un fichier TOML.
+    pub fn from_toml(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|e| e.to_string())
+    }
+
+    pub fn to_toml(&self) -> String {
+        let body = toml::to_string_pretty(self).expect("configuration sérialisable");
+        format!(
+            "# Configuration de KidWarden, écrite par kidwardend.\n\
+             # Modifiable à la main : le démon la relit et la vérifie.\n\n{body}"
+        )
+    }
+
+    /// Met les listes en forme : domaines en minuscules, sans doublons, triés.
+    pub fn normalize(&mut self) {
+        let f = &mut self.filtering;
+        for list in [&mut f.blacklist, &mut f.whitelist] {
+            for c in list.iter_mut() {
+                *c = c.trim().to_owned();
+            }
+            list.retain(|c| !c.is_empty());
+            list.sort();
+            list.dedup();
+        }
+        for list in [&mut f.blocked_domains, &mut f.allowed_domains] {
+            for d in list.iter_mut() {
+                *d = d.trim().trim_end_matches('.').to_ascii_lowercase();
+            }
+            list.retain(|d| !d.is_empty());
+            list.sort();
+            list.dedup();
+        }
+        let servers = &mut self.dns.servers;
+        for s in servers.iter_mut() {
+            *s = s.trim().to_owned();
+        }
+        servers.retain(|s| !s.is_empty());
+        // l'ordre est gardé : sans doublons seulement
+        let mut seen = BTreeSet::new();
+        servers.retain(|s| seen.insert(s.clone()));
+    }
+
+    /// Problèmes de la configuration ; vide si elle est valable.
+    pub fn validate(&self, ctx: &Context) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let mut issue = |path: String, message: String| out.push(Issue { path, message });
+
+        if self.version != CONFIG_VERSION {
+            issue(
+                "version".into(),
+                format!(
+                    "version {} non prise en charge (attendu {CONFIG_VERSION})",
+                    self.version
+                ),
+            );
+        }
+        let f = &self.filtering;
+        for (key, list, known) in [
+            ("blacklist", &f.blacklist, &ctx.blacklist),
+            ("whitelist", &f.whitelist, &ctx.whitelist),
+        ] {
+            for c in list {
+                if !is_valid_category(c) {
+                    issue(
+                        format!("filtering.{key}"),
+                        format!("nom de catégorie invalide « {c} »"),
+                    );
+                } else if ctx.check_categories && !known.contains(c) {
+                    issue(
+                        format!("filtering.{key}"),
+                        format!("catégorie inconnue « {c} »"),
+                    );
+                }
+            }
+        }
+        for (key, list) in [
+            ("blocked_domains", &f.blocked_domains),
+            ("allowed_domains", &f.allowed_domains),
+        ] {
+            for d in list {
+                if !is_valid_domain(d) {
+                    issue(
+                        format!("filtering.{key}"),
+                        format!("nom de domaine invalide « {d} »"),
+                    );
+                }
+            }
+        }
+        let allowed: BTreeSet<_> = f.allowed_domains.iter().collect();
+        for d in f.blocked_domains.iter().filter(|d| allowed.contains(d)) {
+            issue(
+                "filtering".into(),
+                format!("« {d} » est à la fois bloqué et permis"),
+            );
+        }
+        if !(1..=30).contains(&self.updates.interval_days) {
+            issue(
+                "updates.interval_days".into(),
+                format!(
+                    "{} jours : choisir entre 1 et 30",
+                    self.updates.interval_days
+                ),
+            );
+        }
+        let servers = &self.dns.servers;
+        if servers.is_empty() {
+            issue("dns.servers".into(), "au moins un serveur DNS".into());
+        } else if servers.len() > MAX_DNS_SERVERS {
+            issue(
+                "dns.servers".into(),
+                format!("{MAX_DNS_SERVERS} serveurs au plus"),
+            );
+        }
+        for s in servers.iter().filter(|s| !is_valid_dns_server(s)) {
+            issue(
+                "dns.servers".into(),
+                format!("nom de serveur invalide « {s} »"),
+            );
+        }
+        for (name, user) in &self.users {
+            let path = format!("users.{name}");
+            if !is_valid_username(name) {
+                issue(path.clone(), "nom de compte invalide".into());
+            } else if let Some(users) = &ctx.users {
+                if !users.contains(name) {
+                    issue(path.clone(), "ce compte n'existe pas sur la machine".into());
+                }
+            }
+            for (key, day) in DAY_KEYS.iter().zip(user.schedule.days()) {
+                for m in day.check() {
+                    issue(format!("{path}.schedule.{key}"), m);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Nom de domaine : étiquettes de lettres, chiffres et tirets, au moins un point.
+pub fn is_valid_domain(d: &str) -> bool {
+    d.len() <= 253
+        && d.contains('.')
+        && d.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        })
+}
+
+/// Serveurs DNS au plus.
+pub const MAX_DNS_SERVERS: usize = 16;
+
+/// Nom de serveur de la liste de dnscrypt-proxy (« cloudflare », « quad9-doh-ip4-port443-filter-pri »…).
+pub fn is_valid_dns_server(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 64
+        && n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+/// Nom de catégorie : lettres, chiffres, « _ », « - » et « . ».
+pub fn is_valid_category(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 64
+        && !n.starts_with('.')
+        && n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+/// Nom de connexion POSIX raisonnable.
+pub fn is_valid_username(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 32
+        && !n.starts_with('-')
+        && n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schedule::{DayLimits, Range};
+
+    #[test]
+    fn serveurs_dns() {
+        let mut c = Config::from_toml(
+            "[dns]\nservers = [' quad9-dnscrypt-ip4-filter-pri ', 'cloudflare', 'cloudflare']\n",
+        )
+        .unwrap();
+        c.normalize();
+        assert_eq!(
+            c.dns.servers,
+            ["quad9-dnscrypt-ip4-filter-pri", "cloudflare"]
+        );
+        assert!(c.validate(&Context::from_catalog()).is_empty());
+        c.dns.servers = vec!["a'b".into()];
+        assert_eq!(c.validate(&Context::from_catalog())[0].path, "dns.servers");
+        c.dns.servers.clear();
+        assert_eq!(c.validate(&Context::from_catalog()).len(), 1);
+    }
+
+    #[test]
+    fn configuration_par_defaut_valable_et_relue() {
+        let c = Config::default();
+        assert!(c.validate(&Context::from_catalog()).is_empty());
+        let text = c.to_toml();
+        assert_eq!(Config::from_toml(&text).unwrap(), c);
+        assert_eq!(Config::from_toml("").unwrap(), c);
+    }
+
+    #[test]
+    fn horaires_relus() {
+        let mut c = Config::default();
+        c.time_limits.enabled = true;
+        c.users.insert(
+            "enfant".into(),
+            User {
+                time_limits: true,
+                schedule: Week {
+                    monday: DayLimits {
+                        minutes: Some(120),
+                        web_minutes: None,
+                        hours: vec![Range::parse("08:00-12:00").unwrap()],
+                    },
+                    ..Week::default()
+                },
+                ..User::default()
+            },
+        );
+        let text = c.to_toml();
+        assert!(text.contains("[users.enfant.schedule.monday]"), "{text}");
+        assert!(text.contains("\"08:00-12:00\""), "{text}");
+        assert_eq!(Config::from_toml(&text).unwrap(), c);
+    }
+
+    #[test]
+    fn erreurs_de_lecture() {
+        assert!(Config::from_toml("[filtering]\nmode = \"grey\"").is_err());
+        assert!(Config::from_toml("inconnu = 1").is_err());
+        let e =
+            Config::from_toml("[users.a.schedule.monday]\nhours = [\"9:00-10:00\"]").unwrap_err();
+        assert!(e.contains("HH:MM-HH:MM"), "{e}");
+    }
+
+    #[test]
+    fn validation() {
+        let mut c = Config::default();
+        c.filtering.blacklist.push("inexistante".into());
+        c.filtering.blocked_domains = vec!["Exemple.COM.".into(), "pas un domaine".into()];
+        c.filtering.allowed_domains = vec!["exemple.com".into()];
+        c.updates.interval_days = 0;
+        c.users.insert("fantome".into(), User::default());
+        c.normalize();
+        assert_eq!(
+            c.filtering.blocked_domains,
+            ["exemple.com", "pas un domaine"]
+        );
+        let mut ctx = Context::from_catalog();
+        ctx.users = Some(["enfant".to_string()].into());
+        let issues = c.validate(&ctx);
+        let paths: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "filtering.blacklist",
+                "filtering.blocked_domains",
+                "filtering",
+                "updates.interval_days",
+                "users.fantome"
+            ],
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn domaines() {
+        assert!(is_valid_domain("exemple.com"));
+        assert!(is_valid_domain("a-b.c_d.fr"));
+        for bad in ["exemple", "-a.com", "a..com", "a b.com", "é.fr", "A.com"] {
+            assert!(!is_valid_domain(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn catalogue_coherent() {
+        let ctx = Context::from_catalog();
+        for c in DEFAULT_BLACKLIST {
+            assert!(ctx.blacklist.contains(*c), "{c} absente du catalogue");
+        }
+    }
+}

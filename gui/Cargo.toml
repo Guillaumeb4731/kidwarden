@@ -1,0 +1,21 @@
+[package]
+name = "kidwarden-gui"
+description = "KidWarden : interface graphique d'administration (Tauri)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "kidwarden"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+kidwarden-core.workspace = true
+kidwarden-client.workspace = true
+serde.workspace = true
+tauri = { version = "2", features = [] }
+tokio = { workspace = true, features = ["sync"] }

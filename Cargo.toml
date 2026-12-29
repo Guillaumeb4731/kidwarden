@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["core", "client", "daemon", "ctl", "gui"]
+# L'interface Tauri a besoin de WebKitGTK : elle se compile à part (voir gui/README.md).
+default-members = ["core", "client", "daemon", "ctl"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.85"
+
+[workspace.dependencies]
+kidwarden-core = { path = "core" }
+kidwarden-client = { path = "client" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal", "fs"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

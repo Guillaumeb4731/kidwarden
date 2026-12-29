@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=KidWarden
+GenericName=Parental control
+GenericName[fr]=Contrôle parental
+Comment=Configure parental control
+Comment[fr]=Régler le contrôle parental
+Exec=kidwarden
+Icon=kidwarden
+Terminal=false
+Categories=Settings;Security;
+Keywords=parental;control;filter;
+Keywords[fr]=parental;contrôle;filtrage;horaires;

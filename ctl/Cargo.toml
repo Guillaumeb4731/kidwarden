@@ -1,0 +1,13 @@
+[package]
+name = "kidwardenctl"
+description = "KidWarden : commande d'administration (parle à kidwardend)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kidwarden-core.workspace = true
+kidwarden-client.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "process", "time"] }
+libc = "0.2.192"

@@ -1,0 +1,342 @@
+//! Ce que les horaires demandent au système : heure locale, sessions (logind),
+//! connexions web, verrouillage des comptes, notifications.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::{Ipv4Addr, Ipv6Addr};
+use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
+use zbus::zvariant::OwnedObjectPath;
+
+/// L'heure locale (fuseau de /etc/localtime).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Local {
+    /// AAAA-MM-JJ : change à minuit, remet les compteurs à zéro.
+    pub date: String,
+    /// 0 = lundi … 6 = dimanche.
+    pub weekday: usize,
+    /// Minutes depuis minuit.
+    pub minute: u16,
+}
+
+pub fn local_now() -> Local {
+    // SAFETY : localtime_r écrit dans `tm`, que nous possédons ; tzset lit TZ et /etc/localtime.
+    let tm = unsafe {
+        let t = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::tzset();
+        libc::localtime_r(&t, &mut tm);
+        tm
+    };
+    Local {
+        date: format!(
+            "{:04}-{:02}-{:02}",
+            tm.tm_year + 1900,
+            tm.tm_mon + 1,
+            tm.tm_mday
+        ),
+        weekday: ((tm.tm_wday + 6) % 7) as usize,
+        minute: (tm.tm_hour * 60 + tm.tm_min) as u16,
+    }
+}
+
+/// Secondes jusqu'à la prochaine minute pleine.
+pub fn until_next_minute() -> Duration {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    Duration::from_millis(60_000 - (now.as_millis() % 60_000) as u64 + 200)
+}
+
+#[zbus::proxy(
+    interface = "org.freedesktop.login1.Manager",
+    default_service = "org.freedesktop.login1",
+    default_path = "/org/freedesktop/login1"
+)]
+trait LoginManager {
+    fn list_users(&self) -> zbus::Result<Vec<(u32, String, OwnedObjectPath)>>;
+    fn terminate_user(&self, uid: u32) -> zbus::Result<()>;
+}
+
+#[zbus::proxy(
+    interface = "org.freedesktop.login1.User",
+    default_service = "org.freedesktop.login1"
+)]
+trait LoginUser {
+    #[zbus(property)]
+    fn state(&self) -> zbus::Result<String>;
+}
+
+fn err(e: zbus::Error) -> String {
+    format!("logind : {e}")
+}
+
+/// Comptes qui ont une session ouverte (état « active » ou « online » ; une
+/// session qui se ferme ou un compte « lingering » sans session ne comptent pas).
+pub async fn logged_in() -> Result<BTreeSet<u32>, String> {
+    let bus = crate::polkit::bus().await?;
+    let m = LoginManagerProxy::new(bus).await.map_err(err)?;
+    let mut out = BTreeSet::new();
+    for (uid, _, path) in m.list_users().await.map_err(err)? {
+        let user = LoginUserProxy::builder(bus)
+            .path(path)
+            .map_err(err)?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .map_err(err)?;
+        if matches!(user.state().await.as_deref(), Ok("active" | "online")) {
+            out.insert(uid);
+        }
+    }
+    Ok(out)
+}
+
+/// Ferme toutes les sessions d'un compte et arrête ses processus.
+pub async fn terminate(uid: u32) -> Result<(), String> {
+    let bus = crate::polkit::bus().await?;
+    LoginManagerProxy::new(bus)
+        .await
+        .map_err(err)?
+        .terminate_user(uid)
+        .await
+        .map_err(err)
+}
+
+/// Lit une ligne de /proc/net/{tcp,tcp6,udp,udp6} : (uid, adresse distante
+/// boucle locale ?, port distant, état).
+fn socket_line(line: &str) -> Option<(u32, bool, u16, u8)> {
+    let f: Vec<&str> = line.split_whitespace().collect();
+    let (remote, state, uid) = (f.get(2)?, f.get(3)?, f.get(7)?);
+    let (addr, port) = remote.split_once(':')?;
+    let port = u16::from_str_radix(port, 16).ok()?;
+    let state = u8::from_str_radix(state, 16).ok()?;
+    let loopback = match addr.len() {
+        8 => Ipv4Addr::from(u32::from_str_radix(addr, 16).ok()?.swap_bytes()).is_loopback(),
+        32 => {
+            // quatre mots de 32 bits, chacun dans l'ordre de la machine
+            let mut b = [0u8; 16];
+            for i in 0..4 {
+                let w = u32::from_str_radix(&addr[i * 8..i * 8 + 8], 16).ok()?;
+                b[i * 4..i * 4 + 4].copy_from_slice(&w.swap_bytes().to_be_bytes());
+            }
+            let a = Ipv6Addr::from(b);
+            a.is_loopback() || a.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
+        }
+        _ => return None,
+    };
+    Some((uid.parse().ok()?, loopback, port, state))
+}
+
+/// Comptes qui naviguent : une connexion établie vers le port 80 ou 443 (TCP,
+/// ou UDP connecté pour QUIC/HTTP3), hors boucle locale.
+pub fn browsing(proc_net: &Path) -> BTreeSet<u32> {
+    const ESTABLISHED: u8 = 1;
+    let mut out = BTreeSet::new();
+    for f in ["tcp", "tcp6", "udp", "udp6"] {
+        let text = std::fs::read_to_string(proc_net.join(f)).unwrap_or_default();
+        for line in text.lines().skip(1) {
+            if let Some((uid, lo, port, state)) = socket_line(line) {
+                if !lo && state == ESTABLISHED && (port == 80 || port == 443) {
+                    out.insert(uid);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Comptes membres de wheel, sudo ou admin (groupe secondaire ou principal).
+pub fn administrators(group: &str, passwd: &str) -> BTreeSet<String> {
+    let mut gids = BTreeSet::new();
+    let mut out = BTreeSet::new();
+    for line in group.lines() {
+        let f: Vec<&str> = line.split(':').collect();
+        if f.len() >= 4 && matches!(f[0], "wheel" | "sudo" | "admin") {
+            gids.insert(f[2].to_owned());
+            out.extend(f[3].split(',').filter(|u| !u.is_empty()).map(str::to_owned));
+        }
+    }
+    for line in passwd.lines() {
+        let f: Vec<&str> = line.split(':').collect();
+        if f.len() >= 4 && gids.contains(f[3]) {
+            out.insert(f[0].to_owned());
+        }
+    }
+    out
+}
+
+fn find(name: &str) -> Option<String> {
+    ["/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+        .iter()
+        .map(|d| format!("{d}/{name}"))
+        .find(|p| Path::new(p).is_file())
+}
+
+/// Verrouille (`-L`) ou déverrouille (`-U`) le mot de passe d'un compte. usermod
+/// écrit /etc/shadow, que le démon ne peut pas modifier (ProtectSystem=strict) :
+/// systemd le lance hors du bac à sable, comme service éphémère.
+pub async fn set_locked(name: &str, lock: bool) -> Result<(), String> {
+    let run = find("systemd-run").ok_or("systemd-run introuvable")?;
+    let usermod = find("usermod").ok_or("usermod introuvable")?;
+    let out = tokio::process::Command::new(run)
+        .args(["--wait", "--quiet", "--collect", "--service-type=oneshot"])
+        .arg(usermod)
+        .arg(if lock { "-L" } else { "-U" })
+        .arg("--")
+        .arg(name)
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|e| format!("systemd-run : {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "usermod {} {name} : {}",
+            if lock { "-L" } else { "-U" },
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+/// Affiche une notification sur le bureau d'un compte : le démon se relance
+/// sous l'identité du compte (`--notify`), qui seul peut joindre son bus D-Bus
+/// de session.
+pub fn notify(uid: u32, gid: u32, summary: &str, body: &str) {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let bus = format!("/run/user/{uid}/bus");
+    if !Path::new(&bus).exists() {
+        return;
+    }
+    let child = tokio::process::Command::new(exe)
+        .arg("--notify")
+        .arg(summary)
+        .arg(body)
+        .env_clear()
+        .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={bus}"))
+        .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
+        .uid(uid)
+        .gid(gid)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .kill_on_drop(true)
+        .spawn();
+    if let Ok(mut child) = child {
+        tokio::spawn(async move {
+            if tokio::time::timeout(Duration::from_secs(10), child.wait())
+                .await
+                .is_err()
+            {
+                let _ = child.kill().await;
+            }
+        });
+    }
+}
+
+#[zbus::proxy(
+    interface = "org.freedesktop.Notifications",
+    default_service = "org.freedesktop.Notifications",
+    default_path = "/org/freedesktop/Notifications"
+)]
+trait Notifications {
+    #[allow(clippy::too_many_arguments)]
+    fn notify(
+        &self,
+        app_name: &str,
+        replaces_id: u32,
+        app_icon: &str,
+        summary: &str,
+        body: &str,
+        actions: &[&str],
+        hints: BTreeMap<&str, zbus::zvariant::Value<'_>>,
+        expire_timeout: i32,
+    ) -> zbus::Result<u32>;
+}
+
+/// `kidwardend --notify RÉSUMÉ TEXTE`, lancé par `notify` sous l'identité du compte.
+pub async fn notify_child(summary: &str, body: &str) -> Result<(), String> {
+    let bus = zbus::Connection::session()
+        .await
+        .map_err(|e| format!("bus de session : {e}"))?;
+    let n = NotificationsProxy::new(&bus)
+        .await
+        .map_err(|e| format!("notifications : {e}"))?;
+    let mut hints = BTreeMap::new();
+    // urgence critique : reste affichée
+    hints.insert("urgency", zbus::zvariant::Value::U8(2));
+    n.notify(
+        "KidWarden",
+        0,
+        "dialog-warning",
+        summary,
+        body,
+        &[],
+        hints,
+        -1,
+    )
+    .await
+    .map(drop)
+    .map_err(|e| format!("notifications : {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sockets() {
+        // 192.168.1.10:51000 -> 93.184.215.14:443, établie, uid 1001
+        let v4 = "   3: 0A01A8C0:C738 0ED7B85D:01BB 01 00000000:00000000 02:00000A3B 00000000  1001        0 123 2 0 20 4 30 10 -1";
+        assert_eq!(socket_line(v4), Some((1001, false, 443, 1)));
+        // vers 127.0.0.10:54
+        let lo = "   4: 0100007F:C739 0A00007F:0036 01 00000000:00000000 00:00000000 00000000  1001        0 124 1";
+        assert_eq!(socket_line(lo), Some((1001, true, 54, 1)));
+        // IPv6 ::1 port 443
+        let v6lo = "   0: 00000000000000000000000001000000:D431 00000000000000000000000001000000:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 9 1";
+        assert_eq!(socket_line(v6lo), Some((1000, true, 443, 1)));
+        // 2a00:1450:4007:80e::200e port 443 (Google)
+        let v6 = "   1: 00000000000000000000000000000000:D432 5014002A0E080740000000000E200000:01BB 01 00000000:00000000 00:00000000 00000000  1001        0 9 1";
+        assert_eq!(socket_line(v6), Some((1001, false, 443, 1)));
+        assert_eq!(socket_line("  sl  local_address rem_address   st"), None);
+    }
+
+    #[test]
+    fn navigation() {
+        let d = std::env::temp_dir().join(format!("kidwarden-net-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+        std::fs::write(
+            d.join("tcp"),
+            format!("{head}   3: 0A01A8C0:C738 0ED7B85D:01BB 01 00000000:00000000 02:00000A3B 00000000  1001        0 1\n   5: 0A01A8C0:C739 0ED7B85D:01BB 06 00000000:00000000 02:00000A3B 00000000  1002        0 1\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("udp"),
+            format!("{head}   7: 0A01A8C0:C740 0ED7B85D:01BB 01 00000000:00000000 00:00000000 00000000  1003        0 1\n"),
+        )
+        .unwrap();
+        // 1002 : TIME_WAIT, ne compte pas ; 1003 : QUIC
+        assert_eq!(browsing(&d), BTreeSet::from([1001, 1003]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn administrateurs() {
+        let group = "root:x:0:\nwheel:x:10:parent\nsudo:x:27:\nusers:x:100:enfant\n";
+        let passwd = "admin2:x:1005:10::/home/admin2:/bin/bash\nenfant:x:1001:1001::/home/enfant:/bin/bash\n";
+        assert_eq!(
+            administrators(group, passwd),
+            BTreeSet::from(["admin2".to_owned(), "parent".to_owned()])
+        );
+    }
+
+    #[test]
+    fn heure_locale() {
+        let l = local_now();
+        assert_eq!(l.date.len(), 10);
+        assert!(l.weekday < 7 && l.minute < 1440);
+    }
+}

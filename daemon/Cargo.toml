@@ -1,0 +1,26 @@
+[package]
+name = "kidwardend"
+description = "KidWarden : démon de contrôle parental"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+flate2 = "1.1.11"
+kidwarden-core.workspace = true
+libc = "0.2.192"
+md-5 = "0.11.0"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+suppaftp = { version = "6.3.0", default-features = false }
+tar = "0.4.47"
+toml.workspace = true
+tokio.workspace = true
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+# TLS sans aws-lc (C++ et cmake) : moteur ring, plus simple à lier en statique
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+kidwarden-client.workspace = true

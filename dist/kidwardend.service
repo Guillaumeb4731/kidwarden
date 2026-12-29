@@ -1,0 +1,39 @@
+[Unit]
+Description=KidWarden, démon de contrôle parental
+Documentation=https://github.com/Guillaumeb4731/KidWarden
+
+[Service]
+ExecStart=/usr/bin/kidwardend
+Restart=on-failure
+RuntimeDirectory=kidwarden
+RuntimeDirectoryMode=0755
+ConfigurationDirectory=kidwarden
+ConfigurationDirectoryMode=0755
+# listes de filtrage (/var/lib/kidwarden/lists) et fichiers du résolveur
+# (/var/lib/kidwarden/dnscrypt)
+StateDirectory=kidwarden
+StateDirectoryMode=0755
+UMask=0022
+# Étape actuelle : le démon tient sa configuration, télécharge les listes et
+# pilote le résolveur (kidwarden-dnscrypt.service, par D-Bus) et le pare-feu
+# (nft). Les protections seront desserrées au fil du portage.
+ProtectSystem=strict
+ReadWritePaths=/etc/kidwarden
+# lecture des dossiers personnels : un compte sans dossier n'est pas proposé
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# AF_INET et AF_INET6 : téléchargement des listes (FTP de Toulouse, HTTPS) ;
+# AF_NETLINK : nft, pour la table inet kidwarden
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
