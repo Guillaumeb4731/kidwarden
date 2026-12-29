@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>KidWarden</title>
+  <!-- Bouclier : la protection -->
+  <path fill="#1f6feb" d="M256 20 C312 62 378 82 452 84 Q464 84 464 98 V244 C464 366 382 452 256 496 C130 452 48 366 48 244 V98 Q48 84 60 84 C134 82 200 62 256 20 Z"/>
+  <!-- Visage d'enfant : tête, oreilles, mèche -->
+  <g fill="#ffffff">
+    <circle cx="256" cy="262" r="124"/>
+    <circle cx="134" cy="268" r="30"/>
+    <circle cx="378" cy="268" r="30"/>
+  </g>
+  <path fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" d="M256 146 C250 118 266 98 290 104"/>
+  <!-- Yeux et sourire -->
+  <g fill="#17212b">
+    <circle cx="210" cy="250" r="19"/>
+    <circle cx="302" cy="250" r="19"/>
+  </g>
+  <path fill="none" stroke="#17212b" stroke-width="20" stroke-linecap="round" d="M204 304 Q256 354 308 304"/>
+</svg>
