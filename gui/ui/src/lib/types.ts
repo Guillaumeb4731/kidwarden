@@ -51,7 +51,6 @@ export interface Dns {
   blocked: number;
   allowed: number;
   missing: string[];
-  safesearch_pending: string[];
   last_error: string | null;
 }
 
@@ -76,6 +75,15 @@ export interface Browsers {
   applied: number | null;
   last_error: string | null;
   warnings: string[];
+}
+
+/// Redirections de Brave Search, Qwant et Lilo.
+export interface SafeSearchStatus {
+  wanted: boolean;
+  running: boolean;
+  engines: string[];
+  listen: string[];
+  last_error: string | null;
 }
 
 export interface Lists {
@@ -117,6 +125,7 @@ export interface Status {
   dns: Dns;
   firewall: Firewall;
   browsers: Browsers;
+  safesearch: SafeSearchStatus;
   hours: { enabled: boolean; users: UserTime[]; last_error: string | null };
 }
 

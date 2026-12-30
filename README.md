@@ -3,7 +3,8 @@
 Ce dépôt remplace à terme les scripts shell de CTparental. Il est en cours de
 développement et n'est pas encore empaqueté. Il télécharge les listes, fait tourner
 le résolveur filtrant, tient le pare-feu, applique les horaires et pose les
-politiques des navigateurs. La recherche sécurisée HTTPS reste à porter.
+politiques des navigateurs et la recherche sécurisée. Restent la reprise de
+CTparental et les paquets.
 
 ## Architecture
 
@@ -204,7 +205,7 @@ kidwardenctl filter on|off
 kidwardenctl mode blacklist|whitelist
 kidwardenctl time-limits on|off
 kidwardenctl lists | lists update
-kidwardenctl dns | firewall | browsers | hours
+kidwardenctl dns | firewall | browsers | safesearch | hours
 ```
 
 Dans un terminal sans agent polkit (une session ssh par exemple), `kidwardenctl`
@@ -263,9 +264,8 @@ Le démon remplace `dnscryptproxyon`, `catChoice` et `reabdomaine`. Il écrit da
   « répond » de `kidwardenctl dns` et de l'interface. Si le service s'arrête, le
   démon le relance à la vérification suivante ; après un échec, il attend 5 minutes.
 - **Recherche sécurisée par le DNS** : Google, YouTube (mode restreint modéré), Bing,
-  DuckDuckGo et Ecosia. Brave Search, Qwant et Lilo demandent une page servie par la
-  machine. CTparental la servait avec son serveur web ; ce sera fait avec le serveur
-  HTTPS du démon. L'interface et `kidwardenctl dns` le signalent.
+  DuckDuckGo et Ecosia. Brave Search, Qwant et Lilo sont renvoyés vers `127.0.0.11`,
+  où le démon sert leur redirection (voir plus bas).
 - **IPv6** : le démon écoute sur `[::1]:54`. CTparental ajoutait `fd00::127:10` à
   `lo` par systemd-networkd, ce qui n'est plus utile. Sans adresse IPv6 globale, les
   réponses AAAA sont vides, comme avant.
@@ -353,6 +353,33 @@ désactivé. `kidwardend --remove-browsers` retire tout (désinstallation).
 - **systemd** : l'unité permet au démon d'écrire dans `/etc` (politiques, magasin de
   certificats), dans `/usr/local/share/ca-certificates` et `/var/lib/ca-certificates`.
 
+## Recherche sécurisée de Brave Search, Qwant et Lilo
+
+Ces moteurs n'ont pas d'adresse « sécurisée » à donner par le DNS : il faut changer
+de page. Le résolveur répond `127.0.0.11` pour leur nom, et le démon y écoute en
+HTTP (port 80) et en HTTPS (port 443). Il remplace le serveur web (lighttpd, nginx)
+que CTparental configurait pour ces redirections.
+
+| Nom | Redirigé vers |
+|---|---|
+| `search.brave.com` | `safe.search.brave.com`, même chemin (recherche stricte imposée) |
+| `www.qwant.com`, `qwant.com` | `www.qwantjunior.com/?q=…` |
+| `search.lilo.org` | `www.qwantjunior.com/?q=…` |
+
+- **Certificat** : un seul, pour ces quatre noms, signé par l'autorité locale (voir
+  Navigateurs), valable 397 jours, gardé en mémoire et refait au démarrage du démon,
+  quand l'autorité change ou à 30 jours de l'expiration.
+- **Redirection** : `302 Found` sans cache, pour qu'un moteur décoché redevienne
+  accessible aussitôt. Pour Qwant Junior, seul le paramètre de recherche `q` est
+  gardé.
+- **Quand** : filtrage activé et au moins un de ces moteurs coché. Les réglages sont
+  relus à chaque requête ; le serveur s'arrête quand aucun moteur n'est à rediriger.
+- **Port 80 occupé** (serveur web écoutant sur toutes les adresses) : seul HTTPS est
+  redirigé, et c'est signalé. Les navigateurs ouvrent ces moteurs en HTTPS.
+- **Comptes non filtrés** : root et les comptes privilégiés n'utilisent pas le
+  résolveur filtrant ; ils gardent les vrais moteurs.
+- `kidwardenctl safesearch` et la page Recherche sécurisée montrent l'état.
+
 ## Horaires et temps maximum
 
 Le démon remplace `updatetimelogin`, `readTimeFILECONF`, pam_time et les minuteurs
@@ -403,6 +430,8 @@ Fait :
 - horaires : décompte, verrouillage, fermeture des sessions, avertissements.
 - navigateurs : autorité de certification locale, magasin du système, politiques de
   Firefox et de Chromium.
+- recherche sécurisée de Brave Search, Qwant et Lilo : redirections servies par le
+  démon en HTTPS.
 - tests :
   - tests unitaires ;
   - tests d'intégration du démon réel ;
@@ -418,13 +447,17 @@ Fait :
     chargées (`about:policies`, `chrome://policy`), autorité approuvée par les deux
     navigateurs et par OpenSSL, certificat hors de la contrainte de noms refusé,
     `policies.json` de l'administrateur rendu intact au retrait.
+  - recherche sécurisée vérifiée sur Fedora 45 avec un compte filtré : Firefox et
+    Chromium arrivent sur `safe.search.brave.com` et `www.qwantjunior.com` sans
+    alerte de certificat ; root garde les vrais moteurs.
+  - navigateurs et recherche sécurisée vérifiés aussi sur Ubuntu 26.04, avec les
+    snaps de Firefox (154) et de Chromium (159) : politiques chargées, autorité
+    approuvée, redirections suivies, retrait propre (`update-ca-certificates
+    --fresh`).
 
 À faire, en portant les scripts de CTparental une fonction après l'autre :
 
-1. **Recherche sécurisée** : redirections HTTPS servies par le démon, sans nginx ni
-   lighttpd (Brave Search, Qwant, Lilo), avec des certificats signés par l'autorité
-   locale.
-2. **Migration** : reprise de `/etc/CTparental` et paquets `kidwarden` (deb, rpm, Arch),
+1. **Migration** : reprise de `/etc/CTparental` et paquets `kidwarden` (deb, rpm, Arch),
    dont le retrait de `resolve` de `/etc/nsswitch.conf` et l'appel de
    `kidwardend --remove-browsers` à la désinstallation.
-3. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.
+2. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.

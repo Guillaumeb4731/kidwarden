@@ -77,17 +77,6 @@ impl Net {
     }
 }
 
-/// Moteurs dont la recherche sécurisée se force par le DNS seul. Brave, Qwant et
-/// Lilo demandent une page servie en local (CTparental les renvoyait vers son
-/// serveur web) : ce sera fait avec le serveur HTTPS du démon.
-pub fn safesearch_pending(s: &SafeSearch) -> Vec<String> {
-    [("brave", s.brave), ("qwant", s.qwant), ("lilo", s.lilo)]
-        .into_iter()
-        .filter(|(_, on)| *on)
-        .map(|(n, _)| n.to_owned())
-        .collect()
-}
-
 pub fn cloaking(s: &SafeSearch) -> String {
     let mut out = String::from("# Écrit par kidwardend : ne pas modifier.\n");
     out.push_str(&format!(
@@ -122,6 +111,10 @@ pub fn cloaking(s: &SafeSearch) -> String {
     }
     if s.ecosia {
         out.push_str("=www.ecosia.org strict-safe-search.ecosia.org\n");
+    }
+    // Brave Search, Qwant et Lilo : la page de redirection servie par le démon
+    for n in crate::safesearch::redirected_hosts(s) {
+        out.push_str(&format!("={n} {}\n", crate::safesearch::ADDR));
     }
     out
 }
@@ -372,10 +365,9 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
         assert!(all.contains("=www.bing.com strict.bing.com"));
         // jamais de règle qui contiendrait sa cible
         assert!(!all.contains("*.bing.com"));
-        assert_eq!(
-            safesearch_pending(&SafeSearch::default()),
-            ["brave", "qwant", "lilo"]
-        );
+        assert!(all.contains("=search.brave.com 127.0.0.11"));
+        assert!(all.contains("=qwant.com 127.0.0.11"));
+        assert!(all.contains("=search.lilo.org 127.0.0.11"));
         let none = SafeSearch {
             google: false,
             youtube: false,
@@ -387,7 +379,6 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
             lilo: false,
         };
         assert_eq!(cloaking(&none).lines().count(), 2);
-        assert!(safesearch_pending(&none).is_empty());
     }
 
     fn category(name: &str) -> ListCategory {
