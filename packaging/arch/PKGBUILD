@@ -1,0 +1,24 @@
+# Paquets Arch de KidWarden, à partir des fichiers rangés par packaging/stage.sh
+# (binaires déjà compilés) : KW_STAGE=DOSSIER KW_VERSION=0.1.0 makepkg
+pkgbase=kidwarden
+pkgname=(kidwarden kidwarden-gui)
+pkgver=${KW_VERSION:-0.1.0}
+pkgrel=1
+pkgdesc="Contrôle parental : filtrage DNS, pare-feu, horaires"
+arch=(x86_64)
+url="https://github.com/Guillaumeb4731/kidwarden_rust"
+license=(GPL-3.0-or-later)
+options=(!strip !debug)
+
+package_kidwarden() {
+    depends=(glibc systemd dnscrypt-proxy nftables polkit ca-certificates p11-kit shadow)
+    optdepends=('kidwarden-gui: interface graphique')
+    install=kidwarden.install
+    cp -a "$KW_STAGE/kidwarden/." "$pkgdir/"
+}
+
+package_kidwarden-gui() {
+    pkgdesc="Contrôle parental : interface graphique"
+    depends=("kidwarden=$pkgver" webkit2gtk-4.1 gtk3)
+    cp -a "$KW_STAGE/kidwarden-gui/." "$pkgdir/"
+}

@@ -1,0 +1,16 @@
+Package: kidwarden
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Guillaume B <366179510+Guillaumeb4731@users.noreply.github.com>
+Section: admin
+Priority: optional
+Homepage: https://github.com/Guillaumeb4731/kidwarden_rust
+Depends: libc6 (>= 2.34), systemd, dnscrypt-proxy, nftables, polkitd | policykit-1, ca-certificates, p11-kit-modules, passwd
+Recommends: kidwarden-gui
+Installed-Size: @SIZE@
+Description: contrôle parental : filtrage DNS, pare-feu, horaires
+ Le démon kidwardend filtre les noms de domaine
+ (listes de l'université Toulouse Capitole, dnscrypt-proxy), renvoie le DNS des
+ comptes filtrés au résolveur par le pare-feu (nftables), applique les horaires
+ et le temps maximum des comptes, pose les politiques des navigateurs et sert la
+ recherche sécurisée. kidwardenctl le règle en ligne de commande.

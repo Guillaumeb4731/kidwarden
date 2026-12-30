@@ -12,6 +12,7 @@ mod lists;
 mod polkit;
 mod safesearch;
 mod server;
+mod setup;
 mod store;
 
 use server::Shared;
@@ -37,6 +38,9 @@ const USAGE: &str = "usage : kidwardend [OPTIONS]
   --no-hours           n'applique pas les horaires (tests)
   --no-browsers        ne touche pas aux navigateurs ni au magasin de certificats (tests)
   --remove-browsers    retire les politiques des navigateurs et l'autorité, puis quitte
+  --setup              après installation : retire « resolve » de /etc/nsswitch.conf,
+                       puis quitte
+  --uninstall          avant suppression (démon arrêté) : remet le système en état, puis quitte
   --socket CHEMIN      socket d'écoute (défaut /run/kidwarden/kidwardend.sock)
   --no-auto-update     pas de mise à jour automatique des listes (tests)
   --version            affiche la version";
@@ -106,6 +110,18 @@ async fn main() {
     if argv.len() == 4 && argv[1] == "--notify" {
         if let Err(e) = hours::notify_child(&argv[2], &argv[3]).await {
             eprintln!("kidwardend --notify : {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let once: Option<fn() -> Result<(), String>> = match argv.get(1).map(String::as_str) {
+        Some("--setup") if argv.len() == 2 => Some(setup::setup),
+        Some("--uninstall") if argv.len() == 2 => Some(setup::uninstall),
+        _ => None,
+    };
+    if let Some(f) = once {
+        if let Err(e) = f() {
+            eprintln!("kidwardend {} : {e}", argv[1]);
             std::process::exit(1);
         }
         return;

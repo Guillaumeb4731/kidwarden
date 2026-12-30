@@ -1,0 +1,13 @@
+Package: kidwarden-gui
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Guillaume B <366179510+Guillaumeb4731@users.noreply.github.com>
+Section: admin
+Priority: optional
+Homepage: https://github.com/Guillaumeb4731/kidwarden_rust
+Depends: kidwarden (= @VERSION@), libc6 (>= 2.34), libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0
+Installed-Size: @SIZE@
+Description: contrôle parental : interface graphique
+ Interface d'administration de KidWarden : état, catégories, domaines,
+ recherche sécurisée, comptes et horaires. Les réglages sont enregistrés par le
+ démon kidwardend après authentification d'un administrateur (polkit).

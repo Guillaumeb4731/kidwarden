@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove|deconfigure)
+        systemctl disable --now kidwardend.service || true
+        # politiques des navigateurs, autorité, pare-feu, nsswitch.conf, comptes
+        kidwardend --uninstall || true
+        ;;
+esac
+exit 0
