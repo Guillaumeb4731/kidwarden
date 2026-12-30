@@ -208,8 +208,8 @@ KIDWARDEN_SOCKET=/tmp/kw/kidwardend.sock cargo run -p kidwarden-gui
 `packaging/build.sh` fait les paquets dans `packaging/out` : il compile les pages de
 l'interface (npm), puis les binaires, les `.deb` et les `.rpm` dans un conteneur
 Docker Debian 12 (`packaging/Dockerfile`, glibc 2.36 : les binaires tournent sur
-toute distribution récente), et enfin les paquets Arch avec `makepkg` si la machine
-en a un.
+toute distribution récente), et enfin les paquets Arch avec `makepkg`, dans un
+conteneur Arch si la machine n'en a pas.
 
 | Paquet | Contenu |
 |---|---|
@@ -228,6 +228,33 @@ déverrouille les comptes verrouillés par les horaires, supprime la table nftab
 arrête le résolveur, retire les politiques des navigateurs et l'autorité de
 certification, et remet la ligne `hosts:` d'origine. `/var/lib/kidwarden` est
 supprimé (à la purge pour le deb) ; `/etc/kidwarden` est gardé, sauf purge du deb.
+
+### Versions et publication
+
+La version de référence est celle de `Cargo.toml`, au format SemVer. Le reste en
+découle (`packaging/version.sh`) :
+
+| Où | Préversion | Version finale |
+|---|---|---|
+| `Cargo.toml`, `tauri.conf.json`, `package.json` | `0.1.0-rc.1` | `0.1.0` |
+| Tag git et release GitHub | `v0.1.0-rc.1` | `v0.1.0` |
+| deb et rpm | `0.1.0~rc.1-1` | `0.1.0-1` |
+| Arch | `0.1.0rc1-1` | `0.1.0-1` |
+
+Pour publier :
+
+```sh
+packaging/version.sh 0.1.0-rc.1        # écrit la version dans tous les fichiers
+git commit -am "Version 0.1.0-rc.1"    # puis fusion dans main
+git tag -a v0.1.0-rc.1 -m "KidWarden 0.1.0-rc.1"   # sur main
+git push origin v0.1.0-rc.1
+```
+
+Le tag lance `.github/workflows/release.yml` : il vérifie que le tag correspond à
+`Cargo.toml`, construit les paquets et les joint à une release GitHub avec leurs
+sommes SHA-256. Un tag avec un tiret donne une préversion. Un tag publié ne se
+déplace pas : en cas de problème, passer à la version suivante. Lancé à la main, le
+workflow construit les paquets sans rien publier.
 
 Les paquets ne touchent pas à CTparental : le désinstaller avant d'installer
 KidWarden, les deux se disputent l'adresse du résolveur.
