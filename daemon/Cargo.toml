@@ -24,6 +24,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 ring = { version = "0.17", default-features = false }
 time = { version = "0.3", default-features = false }
 rcgen = { version = "0.14.7", default-features = false, features = ["crypto", "pem", "ring"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 
 [dev-dependencies]
 kidwarden-client.workspace = true

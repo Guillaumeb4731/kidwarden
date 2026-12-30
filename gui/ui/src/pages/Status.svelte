@@ -17,8 +17,8 @@
   </div>
 {/if}
 <div class="banner warn">
-  Version de développement : le filtrage DNS, le pare-feu, les horaires et les politiques des
-  navigateurs sont appliqués ; la recherche sécurisée HTTPS ne l'est pas encore.
+  Version de développement : le filtrage, le pare-feu, les horaires, les politiques des navigateurs
+  et la recherche sécurisée sont appliqués ; la reprise de CTparental et les paquets restent à faire.
 </div>
 {#each S.status.firewall.warnings as warning}
   <div class="banner error">{warning}</div>

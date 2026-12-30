@@ -17,9 +17,19 @@
     <button class="btn small off" onclick={() => setAll(false)}>Tout désactiver</button>
   </div>
   <div class="stack">
-    {#each ENGINES as [key, name, hint, applied] (key)}
-      <Switch label={name} hint={applied ? hint : `${hint} (pas encore appliqué)`} bind:checked={S.config.safesearch[key]} />
+    {#each ENGINES as [key, name, hint] (key)}
+      <Switch label={name} {hint} bind:checked={S.config.safesearch[key]} />
     {/each}
   </div>
 </div>
-<p class="muted small">Brave Search, Qwant et Lilo demandent une page servie par la machine elle-même : ce sera fait avec le serveur HTTPS du démon.</p>
+<p class="muted small">
+  Brave Search, Qwant et Lilo sont renvoyés vers leur version sécurisée par une page que le démon
+  sert lui-même, en HTTPS, avec un certificat de l'autorité locale.
+  {#if S.status.safesearch.running}
+    Redirections en service.
+  {:else if S.status.safesearch.last_error}
+    <strong>Redirections en échec : {S.status.safesearch.last_error}</strong>
+  {:else if S.status.safesearch.wanted}
+    Démarrage des redirections.
+  {/if}
+</p>

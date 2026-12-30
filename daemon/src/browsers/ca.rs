@@ -6,8 +6,8 @@
 //! même volée, sa clé ne permettrait pas d'usurper un autre site.
 
 use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, GeneralSubtree, IsCa, KeyPair,
-    KeyUsagePurpose, NameConstraints, SerialNumber,
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, GeneralSubtree, IsCa, Issuer,
+    KeyPair, KeyUsagePurpose, NameConstraints, SerialNumber,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -33,6 +33,10 @@ const RENEW_BEFORE: i64 = 365 * 86400;
 struct Meta {
     hosts: Vec<String>,
     not_after: i64,
+    /// Nom commun du sujet : il faut le même pour signer (absent : autorité d'une
+    /// version précédente, recréée).
+    #[serde(default)]
+    common_name: Option<String>,
 }
 
 /// L'autorité en place.
@@ -136,12 +140,11 @@ pub fn ensure(dir: &Path, now: i64) -> io::Result<Ca> {
     let meta: Option<Meta> = fs::read(dir.join(META))
         .ok()
         .and_then(|t| serde_json::from_slice(&t).ok());
-    let reusable = meta
-        .as_ref()
-        .is_some_and(|m| m.hosts == wanted && m.not_after - now > RENEW_BEFORE)
-        && fs::read_to_string(dir.join(KEY))
-            .ok()
-            .is_some_and(|k| KeyPair::from_pem(&k).is_ok());
+    let reusable = meta.as_ref().is_some_and(|m| {
+        m.hosts == wanted && m.not_after - now > RENEW_BEFORE && m.common_name.is_some()
+    }) && fs::read_to_string(dir.join(KEY))
+        .ok()
+        .is_some_and(|k| KeyPair::from_pem(&k).is_ok());
     if reusable {
         if let Ok(ca) = fs::read_to_string(dir.join(CERT)).and_then(Ca::from_pem) {
             return Ok(ca);
@@ -156,13 +159,8 @@ fn create(dir: &Path, hosts: &[String], now: i64) -> io::Result<Ca> {
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
 
     let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(err)?;
-    let mut params = CertificateParams::default();
-    let mut name = DistinguishedName::new();
-    name.push(DnType::OrganizationName, "KidWarden");
-    name.push(DnType::CommonName, format!("KidWarden CA {}", hostname()));
-    params.distinguished_name = name;
-    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    let common_name = format!("KidWarden CA {}", hostname());
+    let mut params = ca_params(&common_name);
     params.name_constraints = Some(NameConstraints {
         permitted_subtrees: hosts
             .iter()
@@ -188,6 +186,7 @@ fn create(dir: &Path, hosts: &[String], now: i64) -> io::Result<Ca> {
     let meta = Meta {
         hosts: hosts.to_vec(),
         not_after,
+        common_name: Some(common_name),
     };
     write_atomic(
         &dir.join(META),
@@ -196,6 +195,32 @@ fn create(dir: &Path, hosts: &[String], now: i64) -> io::Result<Ca> {
     )?;
     eprintln!("navigateurs : autorité de certification locale créée");
     Ca::from_pem(cert.pem())
+}
+
+/// Sujet et usages de l'autorité : ce que l'émetteur doit reprendre à l'identique.
+fn ca_params(common_name: &str) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    let mut name = DistinguishedName::new();
+    name.push(DnType::OrganizationName, "KidWarden");
+    name.push(DnType::CommonName, common_name);
+    params.distinguished_name = name;
+    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    params
+}
+
+/// L'autorité en place dans `dir` et de quoi signer avec elle (créée auparavant
+/// par [`ensure`]).
+pub fn issuer(dir: &Path) -> io::Result<(Ca, Issuer<'static, KeyPair>)> {
+    let meta: Meta =
+        serde_json::from_slice(&fs::read(dir.join(META))?).map_err(|e| invalid(&e.to_string()))?;
+    let cn = meta
+        .common_name
+        .ok_or_else(|| invalid("autorité sans nom commun"))?;
+    let key = KeyPair::from_pem(&fs::read_to_string(dir.join(KEY))?)
+        .map_err(|e| invalid(&e.to_string()))?;
+    let ca = Ca::from_pem(fs::read_to_string(dir.join(CERT))?)?;
+    Ok((ca, Issuer::new(ca_params(&cn), key)))
 }
 
 fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {

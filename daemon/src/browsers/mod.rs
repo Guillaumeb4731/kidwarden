@@ -11,7 +11,7 @@
 //! Ce qui est posé est noté dans /var/lib/kidwarden/browsers/applied.json, pour
 //! être retiré quand le filtrage est désactivé ou par `kidwardend --remove-browsers`.
 
-mod ca;
+pub mod ca;
 mod chromium;
 mod firefox;
 mod trust;
@@ -125,8 +125,10 @@ impl Browsers {
             };
             let this = self.clone();
             let wanted = config.filtering.enabled.then_some(config);
+            let for_sync = wanted.clone();
+            let now = crate::lists::now();
             let status = tokio::task::spawn_blocking(move || {
-                sync(&this.dir, &this.root, wanted.as_ref(), crate::lists::now())
+                sync(&this.dir, &this.root, for_sync.as_ref(), now)
             })
             .await
             .unwrap_or_else(|e| BrowsersStatus {
@@ -138,6 +140,11 @@ impl Browsers {
                 eprintln!("navigateurs : {e}");
             }
             *self.status.lock().unwrap_or_else(|e| e.into_inner()) = status;
+            // pages de recherche sécurisée, avec l'autorité tout juste vérifiée
+            shared
+                .safesearch
+                .update(wanted.as_ref(), &self.dir.join("ca"), now as i64)
+                .await;
             tokio::select! {
                 _ = self.kick.notified() => {
                     tokio::time::sleep(Duration::from_millis(500)).await;

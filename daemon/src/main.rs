@@ -10,6 +10,7 @@ mod firewall;
 mod hours;
 mod lists;
 mod polkit;
+mod safesearch;
 mod server;
 mod store;
 
@@ -158,6 +159,7 @@ async fn run() -> Result<(), String> {
         firewall: firewall::Firewall::new(args.firewall),
         hours: hours.clone(),
         browsers: browsers.clone(),
+        safesearch: safesearch::Server::new(),
         started: Instant::now(),
         allow_all: args.allow_all,
     });

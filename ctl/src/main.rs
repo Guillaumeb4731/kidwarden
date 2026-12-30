@@ -30,6 +30,7 @@ Commandes :
   dns                             état du résolveur filtrant (dnscrypt-proxy)
   firewall                        état du pare-feu (nftables)
   browsers                        politiques des navigateurs et autorité locale
+  safesearch                      redirections de Brave Search, Qwant et Lilo
   hours                           utilisation du jour des comptes qui ont des horaires
   version                         version de kidwardenctl";
 
@@ -224,6 +225,7 @@ impl Session {
                 println!("résolveur        {}", dns_summary(&s.dns));
                 println!("pare-feu         {}", firewall_summary(&s.firewall));
                 println!("navigateurs      {}", browsers_summary(&s.browsers));
+                println!("redirections     {}", safesearch_summary(&s.safesearch));
                 for w in &s.firewall.warnings {
                     println!("ATTENTION        {w}");
                 }
@@ -359,6 +361,20 @@ impl Session {
                 }
                 for w in &b.warnings {
                     println!("ATTENTION        {w}");
+                }
+                Ok(())
+            }
+            ["safesearch"] => {
+                let Response::Status(s) = self.call(Request::Status).await? else {
+                    return Err("réponse inattendue".into());
+                };
+                let r = &s.safesearch;
+                println!("redirections     {}", safesearch_summary(r));
+                if !r.listen.is_empty() {
+                    println!("écoute           {}", r.listen.join(", "));
+                }
+                if let Some(e) = &r.last_error {
+                    println!("dernier échec    {e}");
                 }
                 Ok(())
             }
@@ -580,6 +596,25 @@ fn browsers_summary(b: &kidwarden_core::protocol::BrowsersStatus) -> String {
     }
 }
 
+fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> String {
+    let names: Vec<&str> = r
+        .engines
+        .iter()
+        .map(|e| match e.as_str() {
+            "brave" => "Brave Search",
+            "qwant" => "Qwant",
+            "lilo" => "Lilo",
+            other => other,
+        })
+        .collect();
+    match (r.wanted, r.running, &r.last_error) {
+        (false, ..) => "aucune (filtrage désactivé ou moteurs non choisis)".into(),
+        (true, true, _) => format!("en service : {}", names.join(", ")),
+        (true, false, Some(e)) => format!("en échec : {e}"),
+        (true, false, None) => "démarrage".into(),
+    }
+}
+
 fn print_dns(d: &kidwarden_core::protocol::DnsStatus) {
     println!("résolveur        {}", dns_summary(d));
     if let Some(s) = &d.service {
@@ -591,12 +626,6 @@ fn print_dns(d: &kidwarden_core::protocol::DnsStatus) {
     println!("permises         {}", d.allowed);
     if !d.missing.is_empty() {
         println!("non téléchargées {}", d.missing.join(", "));
-    }
-    if !d.safesearch_pending.is_empty() {
-        println!(
-            "pas encore forcée : recherche sécurisée de {}",
-            d.safesearch_pending.join(", ")
-        );
     }
     if d.wanted && d.responding {
         if let Some(e) = &d.last_error {

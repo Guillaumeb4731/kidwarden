@@ -122,6 +122,22 @@ pub struct Status {
     pub hours: HoursStatus,
     #[serde(default)]
     pub browsers: BrowsersStatus,
+    #[serde(default)]
+    pub safesearch: SafeSearchStatus,
+}
+
+/// Serveur de redirection de la recherche sécurisée (Brave Search, Qwant, Lilo).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeSearchStatus {
+    /// Au moins un de ces moteurs est à rediriger (filtrage activé).
+    pub wanted: bool,
+    /// Le serveur écoute.
+    pub running: bool,
+    /// Moteurs redirigés : brave, qwant, lilo.
+    pub engines: Vec<String>,
+    /// Adresses d'écoute.
+    pub listen: Vec<String>,
+    pub last_error: Option<String>,
 }
 
 /// Navigateurs : autorité de certification locale et politiques.
@@ -222,9 +238,6 @@ pub struct DnsStatus {
     /// Catégories choisies mais absentes des listes téléchargées.
     #[serde(default)]
     pub missing: Vec<String>,
-    /// Moteurs de recherche dont la recherche sécurisée n'est pas encore forcée.
-    #[serde(default)]
-    pub safesearch_pending: Vec<String>,
     pub last_error: Option<String>,
 }
 

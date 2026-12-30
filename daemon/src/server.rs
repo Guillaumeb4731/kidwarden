@@ -26,6 +26,7 @@ pub struct Shared {
     pub firewall: crate::firewall::Firewall,
     pub hours: Arc<crate::hours::Hours>,
     pub browsers: Arc<crate::browsers::Browsers>,
+    pub safesearch: Arc<crate::safesearch::Server>,
     pub started: Instant,
     /// Tests seulement (compilation de débogage) : toute connexion est autorisée.
     pub allow_all: bool,
@@ -135,6 +136,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 firewall: shared.firewall.status(),
                 hours: shared.hours.status(),
                 browsers: shared.browsers.status(),
+                safesearch: shared.safesearch.status(),
             })
         }
         Request::Catalog => Response::Catalog {

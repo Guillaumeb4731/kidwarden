@@ -33,7 +33,7 @@ const RETRY_AFTER: u64 = 300;
 /// Temps laissé à dnscrypt-proxy pour charger les règles et joindre ses serveurs.
 const READY_LIMIT: Duration = Duration::from_secs(120);
 /// Change quand la façon d'écrire les fichiers change.
-const FORMAT: &str = "kidwarden-dnscrypt-1";
+const FORMAT: &str = "kidwarden-dnscrypt-2";
 const APPLIED: &str = "applied.json";
 
 /// Ce qui est en place (applied.json) : évite de redémarrer le résolveur quand
@@ -68,6 +68,9 @@ fn fingerprint(config: &Config, index: &Index, gen_dir: &Path, net: Net) -> Stri
         env!("CARGO_PKG_VERSION"),
         f,
         &config.safesearch,
+        // les règles elles-mêmes : elles changent avec le code, pas seulement avec la
+        // configuration
+        render::cloaking(&config.safesearch),
         &config.dns,
         (&index.fingerprint, index.created),
         gen_dir,
@@ -190,7 +193,6 @@ impl Dns {
         {
             let mut s = self.lock();
             s.status.listen = net.listen();
-            s.status.safesearch_pending = render::safesearch_pending(&config.safesearch);
         }
 
         let ready = match (index, gen_dir) {
