@@ -9,7 +9,9 @@
 //! La table est rechargée d'un bloc (`nft -f -`, une transaction) et seulement
 //! quand ce qui la compose a changé.
 
+use crate::texts as t;
 use kidwarden_core::config::{Config, Mode};
+use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::Index;
 use kidwarden_core::protocol::{FirewallStatus, SystemUser};
 use md5::{Digest, Md5};
@@ -195,26 +197,26 @@ fn nft_binary() -> Option<PathBuf> {
 }
 
 /// Charge un script par `nft -f -`.
-fn nft_load(text: &str) -> Result<(), String> {
-    let nft = nft_binary().ok_or("nft n'est pas installé (paquet nftables)")?;
+fn nft_load(text: &str) -> Result<(), Text> {
+    let nft = nft_binary().ok_or_else(t::nft_missing)?;
     let mut child = Command::new(nft)
         .args(["-f", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("nft : {e}"))?;
+        .map_err(|e| Text::ctx("nft", e))?;
     let mut stdin = child.stdin.take().expect("stdin");
     let written = stdin.write_all(text.as_bytes());
     drop(stdin);
-    let out = child.wait_with_output().map_err(|e| format!("nft : {e}"))?;
+    let out = child.wait_with_output().map_err(|e| Text::ctx("nft", e))?;
     if out.status.success() {
-        written.map_err(|e| format!("nft : {e}"))
+        written.map_err(|e| Text::ctx("nft", e))
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        Err(format!(
-            "nft : {}",
-            err.lines().take(6).collect::<Vec<_>>().join(" / ")
+        Err(Text::ctx(
+            "nft",
+            err.lines().take(6).collect::<Vec<_>>().join(" / "),
         ))
     }
 }
@@ -232,29 +234,16 @@ fn table_exists() -> bool {
 }
 
 /// Ce qui contourne le filtrage par DNS sur cette machine.
-pub fn warnings(nsswitch: &str) -> Vec<String> {
+pub fn warnings(nsswitch: &str) -> Vec<Text> {
     let mut out = Vec::new();
     let hosts = nsswitch
         .lines()
         .map(|l| l.split('#').next().unwrap_or(""))
         .find_map(|l| l.trim().strip_prefix("hosts:"));
     if hosts.is_some_and(|h| h.split_whitespace().any(|w| w == "resolve")) {
-        out.push(
-            "/etc/nsswitch.conf : « resolve » (systemd-resolved par D-Bus) contourne le \
-             pare-feu ; à retirer de la ligne « hosts » (ce que faisait l'installation de CTparental)"
-                .to_owned(),
-        );
+        out.push(t::resolve_bypass());
     }
     out
-}
-
-/// « 1 compte filtré », « 2 comptes filtrés ».
-pub fn accounts(n: usize) -> String {
-    if n < 2 {
-        format!("{n} compte filtré")
-    } else {
-        format!("{n} comptes filtrés")
-    }
 }
 
 pub struct Firewall {
@@ -308,8 +297,8 @@ impl Firewall {
         self.lock().status.clone()
     }
 
-    fn fail(&self, e: String) {
-        eprintln!("pare-feu : {e}");
+    fn fail(&self, e: Text) {
+        eprintln!("{}", e.context(t::firewall()));
         let mut s = self.lock();
         s.status.last_error = Some(e);
         // on réessaiera au passage suivant
@@ -335,9 +324,9 @@ impl Firewall {
                     nft_load(&format!("table {TABLE}\ndelete table {TABLE}\n"))
                 })
                 .await
-                .unwrap_or_else(|e| Err(e.to_string()));
+                .unwrap_or_else(|e| Err(Text::raw(e.to_string())));
                 match removed {
-                    Ok(()) => eprintln!("pare-feu : règles retirées"),
+                    Ok(()) => eprintln!("{}", t::firewall_removed()),
                     Err(e) => return self.fail(e),
                 }
             }
@@ -368,20 +357,20 @@ impl Firewall {
         }
         let loaded = tokio::task::spawn_blocking(move || {
             let mut p = match &input {
-                Some(i) => plan(i, uids).map_err(|e| format!("listes : {e}"))?,
+                Some(i) => plan(i, uids).map_err(|e| t::lists().colon(e))?,
                 None => Plan::default(),
             };
             p.web_blocked = web_blocked;
             nft_load(&script(&p))?;
-            Ok::<_, String>((p.v4.len() as u64, p.v6.len() as u64))
+            Ok::<_, Text>((p.v4.len() as u64, p.v6.len() as u64))
         })
         .await
-        .unwrap_or_else(|e| Err(e.to_string()));
+        .unwrap_or_else(|e| Err(Text::raw(e.to_string())));
         match loaded {
             Ok((v4, v6)) => {
                 eprintln!(
-                    "pare-feu : règles chargées ({}, {v4} adresses IPv4 et {v6} IPv6 rejetées)",
-                    accounts(users.len())
+                    "{}",
+                    t::firewall_loaded(t::filtered_accounts(users.len()), v4, v6)
                 );
                 let mut s = self.lock();
                 s.status.active = true;

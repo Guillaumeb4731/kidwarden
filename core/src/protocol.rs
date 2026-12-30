@@ -7,13 +7,17 @@
 //! opérations marquées « autorisation » demandent, une fois par connexion, un
 //! `Authenticate` : le démon interroge polkit, qui fait taper le mot de passe d'un
 //! administrateur. root est autorisé d'office.
+//!
+//! Les messages ([`Text`]) sont envoyés dans toutes les langues : le client
+//! affiche la sienne.
 
 use crate::config::{Config, Issue, Mode};
+use crate::i18n::Text;
 use crate::lists::ListsStatus;
 use serde::{Deserialize, Serialize};
 
 /// Version du protocole ; le client la compare à celle annoncée par `Hello`.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 /// Taille maximale d'une ligne (requête ou réponse).
 pub const MAX_LINE: usize = 4 << 20;
 
@@ -87,7 +91,7 @@ pub enum Response {
     },
     Error {
         code: ErrorCode,
-        message: String,
+        message: Text,
     },
 }
 
@@ -114,7 +118,7 @@ pub struct Status {
     pub time_limits_enabled: bool,
     /// Le fichier de configuration a été modifié à la main et n'est pas valable :
     /// le démon garde la version précédente.
-    pub config_error: Option<String>,
+    pub config_error: Option<Text>,
     pub uptime_secs: u64,
     pub lists: ListsStatus,
     pub dns: DnsStatus,
@@ -137,7 +141,7 @@ pub struct SafeSearchStatus {
     pub engines: Vec<String>,
     /// Adresses d'écoute.
     pub listen: Vec<String>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
 }
 
 /// Navigateurs : autorité de certification locale et politiques.
@@ -157,10 +161,10 @@ pub struct BrowsersStatus {
     pub policies: Vec<String>,
     /// Date de la dernière application (secondes depuis 1970).
     pub applied: Option<u64>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     /// Navigateurs que les politiques du système n'atteignent pas.
     #[serde(default)]
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
 }
 
 /// Horaires et temps maximum, compte par compte.
@@ -170,7 +174,7 @@ pub struct HoursStatus {
     pub enabled: bool,
     /// Comptes qui ont des horaires (`time_limits = true`).
     pub users: Vec<UserTime>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,10 +214,10 @@ pub struct FirewallStatus {
     pub blocked_ipv6: u64,
     /// Date du dernier chargement des règles (secondes depuis 1970).
     pub applied: Option<u64>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     /// Ce qui permet de contourner le filtrage sur cette machine.
     #[serde(default)]
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
 }
 
 /// État du résolveur filtrant (dnscrypt-proxy, service kidwarden-dnscrypt).
@@ -222,7 +226,7 @@ pub struct DnsStatus {
     /// Le résolveur doit tourner : filtrage activé et listes prêtes.
     pub wanted: bool,
     /// Pourquoi il ne tourne pas, quand `wanted` est faux.
-    pub reason: Option<String>,
+    pub reason: Option<Text>,
     /// État du service selon systemd (active, inactive, failed…) ; `None` : le
     /// démon ne pilote pas le service (tests).
     pub service: Option<String>,
@@ -238,14 +242,13 @@ pub struct DnsStatus {
     /// Catégories choisies mais absentes des listes téléchargées.
     #[serde(default)]
     pub missing: Vec<String>,
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Category {
     pub name: String,
-    pub description_en: String,
-    pub description_fr: String,
+    pub description: Text,
     /// Proposée en mode liste noire.
     pub blacklist: bool,
     /// Proposée en mode liste blanche.
@@ -274,12 +277,12 @@ mod tests {
         assert_eq!(r, Request::Hello);
         let s = serde_json::to_string(&Response::Error {
             code: ErrorCode::AuthRequired,
-            message: "x".into(),
+            message: Text::raw("x"),
         })
         .unwrap();
         assert_eq!(
             s,
-            r#"{"type":"error","code":"auth_required","message":"x"}"#
+            r#"{"type":"error","code":"auth_required","message":{"fr":"x","en":"x","es":"x","it":"x"}}"#
         );
         let set = Request::SetConfig {
             config: Config::default(),

@@ -3,6 +3,7 @@
   import { S } from "../lib/store.svelte.ts";
   import type { Category } from "../lib/types.ts";
   import { count } from "../lib/format.ts";
+  import { m, tx } from "../lib/i18n.ts";
 
   const filtering = $derived(S.config.filtering);
   const white = $derived(filtering.mode === "whitelist");
@@ -16,7 +17,7 @@
 
   const query = $derived(S.catSearch.trim().toLowerCase());
   const shown = $derived(cats.filter((c) =>
-    c.name.includes(query) || c.description_fr.toLowerCase().includes(query)));
+    c.name.includes(query) || tx(c.description).toLowerCase().includes(query)));
 
   const names = (list: Category[]) => list.map((c) => c.name);
   const select = (list: string[]) => (filtering[key] = [...new Set(list)].sort());
@@ -27,30 +28,26 @@
   const toggle = (name: string) => select(selected.has(name) ? [...selected].filter((n) => n !== name) : [...selected, name]);
 </script>
 
-<h1>Catégories</h1>
-<p class="lead">
-  {white
-    ? "Mode liste blanche : seuls les sites des catégories cochées et les domaines « toujours permis » sont accessibles."
-    : "Mode liste noire : les sites des catégories cochées sont bloqués."}
-</p>
+<h1>{m.pages.categories}</h1>
+<p class="lead">{white ? m.categories.leadWhite : m.categories.leadBlack}</p>
 
 <div class="segmented">
-  <button class={{ active: !white }} onclick={() => (filtering.mode = "blacklist")}>Liste noire</button>
-  <button class={{ active: white }} onclick={() => (filtering.mode = "whitelist")}>Liste blanche</button>
+  <button class={{ active: !white }} onclick={() => (filtering.mode = "blacklist")}>{m.categories.blacklist}</button>
+  <button class={{ active: white }} onclick={() => (filtering.mode = "whitelist")}>{m.categories.whitelist}</button>
 </div>
 
 <div class="toolbar">
-  <input type="search" placeholder="Rechercher une catégorie…" bind:value={S.catSearch}>
-  <button class="btn small on" onclick={checkShown}>{query ? "Cocher les catégories affichées" : "Tout sélectionner"}</button>
-  <button class="btn small off" onclick={uncheckShown}>{query ? "Décocher les catégories affichées" : "Tout désélectionner"}</button>
+  <input type="search" placeholder={m.categories.search} bind:value={S.catSearch}>
+  <button class="btn small on" onclick={checkShown}>{query ? m.categories.checkShown : m.categories.checkAll}</button>
+  <button class="btn small off" onclick={uncheckShown}>{query ? m.categories.uncheckShown : m.categories.uncheckAll}</button>
   {#if !white}
-    <button class="btn small" onclick={checkDefault}>Sélection par défaut</button>
+    <button class="btn small" onclick={checkDefault}>{m.categories.defaults}</button>
   {/if}
-  <span class="muted small">{selected.size} sur {cats.length} cochée{selected.size > 1 ? "s" : ""}</span>
+  <span class="muted small">{m.categories.checked(selected.size, cats.length)}</span>
 </div>
 
 {#if white && selected.size === 0}
-  <div class="banner warn">Aucune catégorie cochée : seuls les domaines « toujours permis » seront accessibles.</div>
+  <div class="banner warn">{m.categories.emptyWhite}</div>
 {/if}
 
 <div class="cats">
@@ -59,9 +56,9 @@
       <input type="checkbox" bind:checked={() => selected.has(c.name), () => toggle(c.name)}>
       <div>
         <b>{c.name}</b>
-        <span>{c.description_fr || "Catégorie des listes téléchargées."}</span>
+        <span>{tx(c.description) || m.categories.downloaded}</span>
         <em class={["count", !c.available && "missing"]}>
-          {c.available ? `${count(c.entries)} entrée${c.entries > 1 ? "s" : ""}` : "non téléchargée"}
+          {c.available ? m.categories.entries(c.entries, count(c.entries)) : m.categories.notDownloaded}
         </em>
       </div>
     </label>

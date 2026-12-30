@@ -1,6 +1,8 @@
 // Forme des données échangées avec le démon kidwardend.
 // À garder en accord avec les structures Rust de rust/core/src.
 
+import type { Text } from "./i18n.ts";
+
 // ---------- configuration (core/src/config.rs) ----------
 
 export type Day = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
@@ -43,7 +45,7 @@ export interface Config {
 
 export interface Dns {
   wanted: boolean;
-  reason: string | null;
+  reason: Text | null;
   service: string | null;
   responding: boolean;
   listen: string[];
@@ -51,7 +53,7 @@ export interface Dns {
   blocked: number;
   allowed: number;
   missing: string[];
-  last_error: string | null;
+  last_error: Text | null;
 }
 
 export interface Firewall {
@@ -61,8 +63,8 @@ export interface Firewall {
   blocked_ipv4: number;
   blocked_ipv6: number;
   applied: number | null;
-  last_error: string | null;
-  warnings: string[];
+  last_error: Text | null;
+  warnings: Text[];
 }
 
 export interface Browsers {
@@ -73,8 +75,8 @@ export interface Browsers {
   doh_blocked: boolean;
   policies: string[];
   applied: number | null;
-  last_error: string | null;
-  warnings: string[];
+  last_error: Text | null;
+  warnings: Text[];
 }
 
 /// Redirections de Brave Search, Qwant et Lilo.
@@ -83,16 +85,16 @@ export interface SafeSearchStatus {
   running: boolean;
   engines: string[];
   listen: string[];
-  last_error: string | null;
+  last_error: Text | null;
 }
 
 export interface Lists {
   running: boolean;
-  step: string | null;
+  step: Text | null;
   last_check: number | null;
   last_attempt: number | null;
-  last_error: string | null;
-  warnings: string[];
+  last_error: Text | null;
+  warnings: Text[];
   built: number | null;
   categories: number;
 }
@@ -119,20 +121,19 @@ export interface Status {
   filtering_enabled: boolean;
   mode: FilterMode;
   time_limits_enabled: boolean;
-  config_error: string | null;
+  config_error: Text | null;
   uptime_secs: number;
   lists: Lists;
   dns: Dns;
   firewall: Firewall;
   browsers: Browsers;
   safesearch: SafeSearchStatus;
-  hours: { enabled: boolean; users: UserTime[]; last_error: string | null };
+  hours: { enabled: boolean; users: UserTime[]; last_error: Text | null };
 }
 
 export interface Category {
   name: string;
-  description_en: string;
-  description_fr: string;
+  description: Text;
   blacklist: boolean;
   whitelist: boolean;
   default_selected: boolean;
@@ -150,7 +151,7 @@ export interface SystemUser {
 export interface DaemonError {
   type: "error";
   code: "auth_required" | "not_authorized" | "conflict" | "bad_request" | "internal";
-  message: string;
+  message: Text;
 }
 
 /// Requêtes sans paramètre et leur réponse normale.
@@ -170,7 +171,7 @@ interface SetConfig {
   revision: number;
 }
 
-type SaveReply = { type: "saved"; revision: number } | { type: "invalid"; issues: { path: string; message: string }[] };
+type SaveReply = { type: "saved"; revision: number } | { type: "invalid"; issues: { path: string; message: Text }[] };
 
 export type Request = { op: keyof SimpleReplies } | SetConfig;
 
@@ -181,6 +182,6 @@ export type Reply<R extends Request> =
 
 declare global {
   interface Window {
-    __TAURI__: { core: { invoke(command: "request", args: { req: Request }): Promise<unknown> } };
+    __TAURI__: { core: { invoke(command: "request" | "lang", args?: { req: Request }): Promise<unknown> } };
   }
 }

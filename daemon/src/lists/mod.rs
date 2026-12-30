@@ -3,7 +3,9 @@
 mod build;
 mod fetch;
 
+use crate::texts as t;
 use build::{GENERATED, Toulouse};
+use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::{Index, ListsStatus};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -31,9 +33,9 @@ pub fn now() -> u64 {
 struct Saved {
     last_check: Option<u64>,
     last_attempt: Option<u64>,
-    last_error: Option<String>,
+    last_error: Option<Text>,
     #[serde(default)]
-    warnings: Vec<String>,
+    warnings: Vec<Text>,
 }
 
 pub struct Lists {
@@ -133,16 +135,16 @@ impl Lists {
                 return false;
             }
             inner.status.running = true;
-            inner.status.step = Some("Démarrage".into());
+            inner.status.step = Some(t::step_starting());
         }
         let me = self.clone();
         tokio::task::spawn_blocking(move || me.run());
         true
     }
 
-    fn step(&self, text: &str) {
-        eprintln!("listes : {text}");
-        self.lock().status.step = Some(text.to_owned());
+    fn step(&self, text: Text) {
+        eprintln!("{}", text.context(t::lists()));
+        self.lock().status.step = Some(text);
     }
 
     fn run(&self) {
@@ -159,12 +161,12 @@ impl Lists {
                 s.last_error = None;
                 s.warnings = warnings;
                 match outcome {
-                    Outcome::UpToDate => eprintln!("listes : déjà à jour"),
-                    Outcome::Updated => eprintln!("listes : mises à jour"),
+                    Outcome::UpToDate => eprintln!("{}", t::lists_up_to_date()),
+                    Outcome::Updated => eprintln!("{}", t::lists_updated()),
                 }
             }
             Err(e) => {
-                eprintln!("listes : échec de la mise à jour : {e}");
+                eprintln!("{}", t::update_failed().colon_text(&e).context(t::lists()));
                 s.last_error = Some(e);
             }
         }
@@ -183,15 +185,15 @@ impl Lists {
         )
         .and_then(|()| fs::rename(&tmp, &path));
         if let Err(e) = ok {
-            eprintln!("listes : {} : {e}", path.display());
+            eprintln!("{}", Text::ctx(path.display(), e).context(t::lists()));
         }
     }
 
-    fn update(&self, now: u64) -> Result<(Outcome, Vec<String>), String> {
-        self.step("Vérification de la liste de l'université Toulouse Capitole");
+    fn update(&self, now: u64) -> Result<(Outcome, Vec<Text>), Text> {
+        self.step(t::step_checking());
         let md5 = fetch::TOULOUSE.archive_md5()?;
 
-        self.step("Téléchargement des listes complémentaires");
+        self.step(t::step_extra());
         let agent = fetch::http_agent();
         let mut warnings = Vec::new();
         let mut generated = Vec::new();
@@ -206,15 +208,15 @@ impl Lists {
                 }
                 Err(e) => match fs::read_to_string(&cache) {
                     Ok(text) if !text.is_empty() => {
-                        warnings.push(format!("{} : {e} ; version précédente gardée", g.name));
+                        warnings.push(t::previous_kept(g.name, &e));
                         generated.push((g.name.to_owned(), text));
                     }
-                    _ => warnings.push(format!("{} : {e} ; catégorie absente", g.name)),
+                    _ => warnings.push(t::category_absent(g.name, &e)),
                 },
             }
         }
         for w in &warnings {
-            eprintln!("listes : {w}");
+            eprintln!("{}", w.context(t::lists()));
         }
 
         let current = self.index();
@@ -232,24 +234,26 @@ impl Lists {
         let source = match reuse {
             Some(idx) => Toulouse::Reuse(&cur_dir, idx),
             None => {
-                self.step("Téléchargement de la liste de l'université Toulouse Capitole");
+                self.step(t::step_toulouse());
                 let size = fetch::TOULOUSE
                     .download_archive(&archive, &md5)
                     .inspect_err(|_| {
                         let _ = fs::remove_file(&archive);
                     })?;
-                eprintln!("listes : archive de Toulouse reçue ({} Mo)", size >> 20);
+                eprintln!("{}", t::archive_received(size >> 20));
                 Toulouse::Archive(&archive)
             }
         };
-        self.step("Préparation des listes");
+        self.step(t::step_building());
         let built = build::build(&self.dir, source, &md5, &generated, now);
         let _ = fs::remove_file(&archive);
         let index = built?;
         eprintln!(
-            "listes : {} catégories, {} entrées",
-            index.categories.len(),
-            index.categories.iter().map(|c| c.entries()).sum::<u64>()
+            "{}",
+            t::lists_built(
+                index.categories.len(),
+                index.categories.iter().map(|c| c.entries()).sum::<u64>()
+            )
         );
         self.lock().index = Some(index);
         self.changed.notify_one();
@@ -272,7 +276,7 @@ mod tests {
         {
             let mut i = l.lock();
             i.status.last_attempt = Some(1000);
-            i.status.last_error = Some("réseau".into());
+            i.status.last_error = Some(Text::raw("réseau"));
         }
         assert!(!l.due(true, 7, 2000));
         assert!(l.due(true, 7, 1000 + RETRY_AFTER));

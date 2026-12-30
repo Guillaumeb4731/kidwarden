@@ -7,6 +7,7 @@
 //! changé pour le remettre en place quand il retire ses politiques.
 
 use super::ca::write_atomic;
+use crate::texts as t;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::fs;
@@ -159,7 +160,10 @@ fn prune(root: &mut Value, path: &[String]) {
 fn read(path: &Path) -> io::Result<Option<Value>> {
     match fs::read(path) {
         Ok(t) => serde_json::from_slice(&t).map(Some).map_err(|e| {
-            io::Error::new(io::ErrorKind::InvalidData, format!("JSON invalide : {e}"))
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                t::bad_json(&e.to_string()).to_string(),
+            )
         }),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -205,7 +209,7 @@ pub fn apply(
     if !doc.is_object() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "le fichier n'est pas un objet JSON",
+            t::not_json_object().to_string(),
         ));
     }
     let before = doc.clone();
@@ -239,7 +243,7 @@ pub fn apply(
             create_dirs(dir, created_dirs)?;
         }
         write(path, &doc)?;
-        eprintln!("navigateurs : {} mis à jour", path.display());
+        eprintln!("{}", t::browsers_updated(&path.display().to_string()));
     }
     Ok(st)
 }
@@ -268,7 +272,7 @@ pub fn remove(st: &Applied, distribution: Option<&Path>) -> io::Result<()> {
     } else {
         write(&st.path, &doc)?;
     }
-    eprintln!("navigateurs : politiques retirées de {}", st.path.display());
+    eprintln!("{}", t::policies_removed(&st.path.display().to_string()));
     Ok(())
 }
 

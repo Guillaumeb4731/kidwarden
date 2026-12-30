@@ -2,6 +2,8 @@
 //! ancre de confiance, puis le magasin est régénéré par l'outil de la distribution.
 
 use super::ca::{Ca, write_atomic};
+use crate::texts as t;
+use kidwarden_core::i18n::Text;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -42,7 +44,7 @@ impl Kind {
     }
 
     /// Commande qui régénère le magasin ; `fresh` : après un retrait.
-    fn command(self, fresh: bool) -> Result<(PathBuf, Vec<&'static str>), String> {
+    fn command(self, fresh: bool) -> Result<(PathBuf, Vec<&'static str>), Text> {
         let (names, args): (&[&str], Vec<&str>) = match self {
             Self::Arch => {
                 if let Some(p) = find_tool("update-ca-trust") {
@@ -60,7 +62,7 @@ impl Kind {
             .iter()
             .find_map(|n| find_tool(n))
             .map(|p| (p, args))
-            .ok_or_else(|| format!("{} introuvable", names.join(", ")))
+            .ok_or_else(|| t::command_not_found(&names.join(", ")))
     }
 }
 
@@ -78,7 +80,7 @@ pub struct Installed {
     pub path: PathBuf,
 }
 
-fn refresh(root: &Path, kind: Kind, fresh: bool) -> Result<(), String> {
+fn refresh(root: &Path, kind: Kind, fresh: bool) -> Result<(), Text> {
     // racine de test : pas d'outil à lancer
     if root != Path::new("/") {
         return Ok(());
@@ -87,23 +89,22 @@ fn refresh(root: &Path, kind: Kind, fresh: bool) -> Result<(), String> {
     let out = Command::new(&tool)
         .args(&args)
         .output()
-        .map_err(|e| format!("{} : {e}", tool.display()))?;
+        .map_err(|e| Text::ctx(tool.display(), e))?;
     if out.status.success() {
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        Err(format!(
-            "{} : {}",
+        Err(Text::ctx(
             tool.display(),
-            err.lines().last().unwrap_or("échec").trim()
+            err.lines().last().unwrap_or("?").trim(),
         ))
     }
 }
 
 /// Ajoute l'autorité au magasin. `previous` : ce qui avait été posé (un autre
 /// magasin si la machine a changé, ou le même fichier).
-pub fn install(root: &Path, ca: &Ca, previous: Option<&Installed>) -> Result<Installed, String> {
-    let kind = Kind::detect(root).ok_or("magasin de certificats du système introuvable")?;
+pub fn install(root: &Path, ca: &Ca, previous: Option<&Installed>) -> Result<Installed, Text> {
+    let kind = Kind::detect(root).ok_or_else(t::no_trust_store)?;
     let path = root.join(kind.anchors()).join(FILE);
     if let Some(p) = previous.filter(|p| p.path != path) {
         remove(root, p)?;
@@ -111,26 +112,25 @@ pub fn install(root: &Path, ca: &Ca, previous: Option<&Installed>) -> Result<Ins
     let current = fs::read_to_string(&path).ok();
     let mut changed = current.as_deref() != Some(ca.pem.as_str());
     if changed {
-        write_atomic(&path, ca.pem.as_bytes(), 0o644)
-            .map_err(|e| format!("{} : {e}", path.display()))?;
+        write_atomic(&path, ca.pem.as_bytes(), 0o644).map_err(|e| Text::ctx(path.display(), e))?;
     }
     // pas encore posé : la régénération précédente a pu échouer
     changed |= previous.is_none_or(|p| p.path != path);
     if changed {
         refresh(root, kind, false)?;
-        eprintln!("navigateurs : autorité ajoutée au magasin du système");
+        eprintln!("{}", t::ca_trusted());
     }
     Ok(Installed { kind, path })
 }
 
-pub fn remove(root: &Path, installed: &Installed) -> Result<(), String> {
+pub fn remove(root: &Path, installed: &Installed) -> Result<(), Text> {
     match fs::remove_file(&installed.path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("{} : {e}", installed.path.display())),
+        Err(e) => return Err(Text::ctx(installed.path.display(), e)),
     }
     refresh(root, installed.kind, true)?;
-    eprintln!("navigateurs : autorité retirée du magasin du système");
+    eprintln!("{}", t::ca_untrusted());
     Ok(())
 }
 

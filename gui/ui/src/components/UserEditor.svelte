@@ -5,6 +5,7 @@
   import { DAYS } from "../lib/constants.ts";
   import type { Day, DayLimits } from "../lib/types.ts";
   import * as parse from "../lib/parse.ts";
+  import { m } from "../lib/i18n.ts";
   import Field from "./Field.svelte";
   import Switch from "./Switch.svelte";
   import TodayLine from "./TodayLine.svelte";
@@ -24,7 +25,7 @@
 
   function copyMonday() {
     const { schedule } = userOf(name);
-    for (const [day] of DAYS.slice(1)) schedule[day] = $state.snapshot(schedule.monday);
+    for (const day of DAYS.slice(1)) schedule[day] = $state.snapshot(schedule.monday);
     dropDrafts(draftId(""), draftId("monday", ""));
   }
 
@@ -35,7 +36,7 @@
 </script>
 
 {#snippet minutes(day: Day, field: "minutes" | "web_minutes")}
-  <Field id={draftId(day, field)} type="number" min="1" max="1440" placeholder="illimité"
+  <Field id={draftId(day, field)} type="number" min="1" max="1440" placeholder={m.user.unlimited}
     value={`${user.schedule[day][field] ?? ""}`} parse={parse.minutes}
     onvalue={(v) => setDay(day, field, v)} />
 {/snippet}
@@ -45,31 +46,31 @@
     <h2>{name}</h2>
     {#if S.config.users[name]}
       <button class="btn small off" onclick={forget}>
-        {exists ? "Effacer les réglages de ce compte" : "Retirer ce compte absent"}
+        {exists ? m.user.forget : m.user.forgetAbsent}
       </button>
     {/if}
   </div>
   <div class="stack">
-    <Switch label="Privilégié"
-      hint={S.config.privileged.enabled ? "non filtré" : "sans effet : comptes privilégiés désactivés"}
+    <Switch label={m.user.privileged}
+      hint={S.config.privileged.enabled ? m.user.notFiltered : m.user.privilegedOff}
       bind:checked={() => user.privileged, (v) => (userOf(name).privileged = v)} />
-    <Switch label="Limiter"
-      hint={S.config.time_limits.enabled ? "horaires et temps maximum ci-dessous" : "sans effet : horaires désactivés"}
+    <Switch label={m.user.limit}
+      hint={S.config.time_limits.enabled ? m.user.limitHint : m.user.limitOff}
       bind:checked={() => user.time_limits, (v) => (userOf(name).time_limits = v)} />
   </div>
   <TodayLine {name} />
   <table class="week">
     <thead>
-      <tr><th>Jour</th><th>Session (min)</th><th>Web (min)</th><th>Plages autorisées</th></tr>
+      <tr><th>{m.user.day}</th><th>{m.user.session}</th><th>{m.user.web}</th><th>{m.user.ranges}</th></tr>
     </thead>
     <tbody>
-      {#each DAYS as [day, label] (day)}
+      {#each DAYS as day (day)}
         <tr>
-          <td>{label}</td>
+          <td>{m.days[day]}</td>
           <td>{@render minutes(day, "minutes")}</td>
           <td>{@render minutes(day, "web_minutes")}</td>
           <td>
-            <Field id={draftId(day, "hours")} type="text" placeholder="toute la journée"
+            <Field id={draftId(day, "hours")} type="text" placeholder={m.user.allDay}
               value={(user.schedule[day].hours ?? []).join(" ")} parse={parse.hours}
               onvalue={(v) => setDay(day, "hours", v)} />
           </td>
@@ -78,7 +79,7 @@
     </tbody>
   </table>
   <div class="toolbar">
-    <button class="btn small" onclick={copyMonday}>Copier lundi sur toute la semaine</button>
-    <span class="muted small">Vide = sans limite. Plages : jusqu'à 4 par jour, par exemple « 08:00-12:00 14:00-20:00 » ; la session est fermée à l'heure de fin.</span>
+    <button class="btn small" onclick={copyMonday}>{m.user.copyMonday}</button>
+    <span class="muted small">{m.user.help}</span>
   </div>
 </div>

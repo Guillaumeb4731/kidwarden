@@ -3,33 +3,33 @@
   import { S } from "../lib/store.svelte.ts";
   import { ENGINES } from "../lib/constants.ts";
   import Switch from "../components/Switch.svelte";
+  import { m, tx } from "../lib/i18n.ts";
 
   function setAll(on: boolean) {
     for (const [key] of ENGINES) S.config.safesearch[key] = on;
   }
 </script>
 
-<h1>Recherche sécurisée</h1>
-<p class="lead">Force le mode sécurisé des moteurs de recherche, qui masque les résultats pour adultes.</p>
+<h1>{m.pages.search}</h1>
+<p class="lead">{m.search.lead}</p>
 <div class="card">
   <div class="toolbar">
-    <button class="btn small on" onclick={() => setAll(true)}>Tout activer</button>
-    <button class="btn small off" onclick={() => setAll(false)}>Tout désactiver</button>
+    <button class="btn small on" onclick={() => setAll(true)}>{m.search.allOn}</button>
+    <button class="btn small off" onclick={() => setAll(false)}>{m.search.allOff}</button>
   </div>
   <div class="stack">
-    {#each ENGINES as [key, name, hint] (key)}
-      <Switch label={name} {hint} bind:checked={S.config.safesearch[key]} />
+    {#each ENGINES as [key, name] (key)}
+      <Switch label={name} hint={m.search.engines[key]} bind:checked={S.config.safesearch[key]} />
     {/each}
   </div>
 </div>
 <p class="muted small">
-  Brave Search, Qwant et Lilo sont renvoyés vers leur version sécurisée par une page que le démon
-  sert lui-même, en HTTPS, avec un certificat de l'autorité locale.
+  {m.search.note}
   {#if S.status.safesearch.running}
-    Redirections en service.
+    {m.search.running}
   {:else if S.status.safesearch.last_error}
-    <strong>Redirections en échec : {S.status.safesearch.last_error}</strong>
+    <strong>{m.search.failed(tx(S.status.safesearch.last_error))}</strong>
   {:else if S.status.safesearch.wanted}
-    Démarrage des redirections.
+    {m.search.starting}
   {/if}
 </p>

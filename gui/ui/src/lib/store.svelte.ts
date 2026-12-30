@@ -3,6 +3,7 @@
 
 import { emptyUser, pruned, sameConfig } from "./config.ts";
 import type { Category, Config, DaemonError, Reply, Request, Status, SystemUser, UserConfig } from "./types.ts";
+import { m, tx } from "./i18n.ts";
 
 interface State {
   gate: { message: string; retry: boolean } | null; // null = application affichée
@@ -22,7 +23,7 @@ interface State {
 }
 
 export const S: State = $state({
-  gate: { message: "Connexion au démon…", retry: false },
+  gate: { message: m.gate.connecting, retry: false },
   catalog: [],
   users: [],
   // remplis par loadAll() avant que la moindre page ne s'affiche
@@ -55,8 +56,9 @@ async function callSafe<const R extends Request>(req: R): Promise<Reply<R>> {
     if (r.type === "error" && r.code === "auth_required") start();
     return r;
   } catch (e) {
-    gate(`${e}`, true);
-    return { type: "error", code: "internal", message: `${e}` };
+    gate(tx(e), true);
+    const message = tx(e);
+    return { type: "error", code: "internal", message: { fr: message, en: message, es: message, it: message } };
   }
 }
 
@@ -79,24 +81,24 @@ export async function start() {
 }
 
 async function connect(): Promise<void> {
-  gate("Connexion au démon…");
+  gate(m.gate.connecting);
   let hello: Reply<{ op: "hello" }>;
   try {
     hello = await call({ op: "hello" });
   } catch (e) {
-    return gate(`Le démon kidwardend ne répond pas.\n${e}\n\nVérifiez qu'il tourne : systemctl status kidwardend`, true);
+    return gate(m.gate.noDaemon(tx(e)), true);
   }
-  if (hello.type === "error") return gate(hello.message, true);
+  if (hello.type === "error") return gate(tx(hello.message), true);
   if (!hello.authorized) {
-    gate("Authentification d'un administrateur…\nSaisissez votre mot de passe dans la fenêtre qui s'ouvre.");
+    gate(m.gate.authenticating);
     let r: Reply<{ op: "authenticate" }>;
     try {
       r = await call({ op: "authenticate" });
     } catch (e) {
-      return gate(`${e}`, true);
+      return gate(tx(e), true);
     }
     if (r.type !== "authorized") {
-      return gate(`${r.message || "Autorisation refusée."}\n\nSeul un administrateur de cette machine peut régler le contrôle parental.`, true);
+      return gate(`${tx(r.message) || m.gate.denied}\n\n${m.gate.adminOnly}`, true);
     }
   }
   if (await loadAll()) S.gate = null;
@@ -122,7 +124,7 @@ export async function loadAll(): Promise<boolean> {
 }
 
 function refused(r: DaemonError): false {
-  gate(r.message, true);
+  gate(tx(r.message), true);
   return false;
 }
 
@@ -164,14 +166,14 @@ export async function save() {
     const fresh = await callSafe({ op: "get_config" });
     if (fresh.type === "config") setConfig(fresh.config, fresh.revision);
     await refreshStatus();
-    toast("Configuration enregistrée");
+    toast(m.save.saved);
   } else if (r.type === "invalid") {
-    S.issues = r.issues.map((i) => `${i.path} : ${i.message}`);
+    S.issues = r.issues.map((i) => `${i.path}${m.colon}${tx(i.message)}`);
   } else if (r.code === "conflict") {
-    S.issues = ["La configuration a été modifiée ailleurs depuis son ouverture."];
+    S.issues = [m.save.conflict];
     S.conflict = true;
   } else {
-    S.issues = [r.message];
+    S.issues = [tx(r.message)];
   }
 }
 
@@ -187,13 +189,13 @@ export async function refreshStatus() {
   const cat = await callSafe({ op: "catalog" });
   if (cat.type === "catalog") S.catalog = cat.categories;
   const failed = !!st.lists.last_error;
-  toast(failed ? "Échec de la mise à jour des listes" : "Listes à jour", failed);
+  toast(failed ? m.listsFailed : m.listsDone, failed);
 }
 
 export async function updateLists() {
   const r = await callSafe({ op: "update_lists" });
   if (r.type === "lists") S.status.lists = r;
-  else if (r.type === "error") toast(r.message, true);
+  else if (r.type === "error") toast(tx(r.message), true);
 }
 
 // ---------- message bref ----------

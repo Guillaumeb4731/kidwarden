@@ -11,7 +11,9 @@
 //! (lighttpd, nginx) que CTparental configurait pour ces redirections.
 
 use crate::browsers::ca;
+use crate::texts as t;
 use kidwarden_core::config::{Config, SafeSearch};
+use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::SafeSearchStatus;
 use rcgen::{CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, KeyPair};
 use std::net::{Ipv4Addr, SocketAddr};
@@ -103,7 +105,7 @@ struct Running {
     tasks: Vec<JoinHandle<()>>,
     listen: Vec<String>,
     /// Port 80 occupé par un autre serveur : seul HTTPS est redirigé.
-    warning: Option<String>,
+    warning: Option<Text>,
 }
 
 impl Drop for Running {
@@ -155,7 +157,7 @@ impl Server {
         let wanted = config.filter(|c| !redirected_hosts(&c.safesearch).is_empty());
         let Some(config) = wanted else {
             if running.take().is_some() {
-                eprintln!("recherche sécurisée : serveur arrêté");
+                eprintln!("{}", t::safesearch_stopped());
             }
             self.set_status(SafeSearchStatus::default());
             return;
@@ -171,7 +173,7 @@ impl Server {
             Ok(x) => x,
             Err(e) => {
                 *running = None;
-                status.last_error = Some(format!("autorité de certification : {e}"));
+                status.last_error = Some(t::authority().colon(e));
                 return self.set_status(status);
             }
         };
@@ -185,12 +187,9 @@ impl Server {
             *running = None;
             match self.start(&ca, &issuer, now).await {
                 Ok(r) => {
-                    eprintln!(
-                        "recherche sécurisée : serveur en écoute ({})",
-                        r.listen.join(", ")
-                    );
+                    eprintln!("{}", t::safesearch_listening(&r.listen.join(", ")));
                     if let Some(w) = &r.warning {
-                        eprintln!("recherche sécurisée : {w}");
+                        eprintln!("{}", w.context(t::safesearch()));
                     }
                     *running = Some(r);
                 }
@@ -210,7 +209,7 @@ impl Server {
         ca: &ca::Ca,
         issuer: &rcgen::Issuer<'static, KeyPair>,
         now: i64,
-    ) -> Result<Running, String> {
+    ) -> Result<Running, Text> {
         let (tls, not_after) = tls_config(ca, issuer, now)?;
         let acceptor = TlsAcceptor::from(Arc::new(tls));
         let bind = |port: u16| async move {
@@ -223,7 +222,7 @@ impl Server {
                         tries += 1;
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     }
-                    Err(e) => break Err(format!("{ADDR}:{port} : {e}")),
+                    Err(e) => break Err(Text::ctx(format!("{ADDR}:{port}"), e)),
                 }
             }
         };
@@ -245,7 +244,7 @@ impl Server {
                 tasks.push(tokio::spawn(serve(l, None, self.engines.clone(), slots)));
                 None
             }
-            Err(e) => Some(format!("{e} : seul HTTPS est redirigé")),
+            Err(e) => Some(t::https_only(&e)),
         };
         Ok(Running {
             ca_fingerprint: ca.fingerprint.clone(),
@@ -262,8 +261,8 @@ fn tls_config(
     ca: &ca::Ca,
     issuer: &rcgen::Issuer<'static, KeyPair>,
     now: i64,
-) -> Result<(rustls::ServerConfig, i64), String> {
-    let err = |e: rcgen::Error| format!("certificat des pages : {e}");
+) -> Result<(rustls::ServerConfig, i64), Text> {
+    let err = |e: rcgen::Error| t::page_certificate().colon(e);
     let hosts: Vec<String> = ENGINES
         .iter()
         .flat_map(|e| e.hosts.iter().map(|h| h.to_string()))
@@ -276,7 +275,7 @@ fn tls_config(
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     params.use_authority_key_identifier_extension = true;
     let at =
-        |t: i64| time::OffsetDateTime::from_unix_timestamp(t).map_err(|e| format!("date : {e}"));
+        |t: i64| time::OffsetDateTime::from_unix_timestamp(t).map_err(|e| Text::ctx("date", e));
     let not_after = now + LEAF_LIFETIME;
     params.not_before = at(now - 86400)?;
     params.not_after = at(not_after)?;
@@ -290,10 +289,10 @@ fn tls_config(
     let key_der = pki_types::PrivateKeyDer::Pkcs8(key.serialize_der().into());
     let mut config = rustls::ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| Text::raw(e.to_string()))?
         .with_no_client_auth()
         .with_single_cert(chain, key_der)
-        .map_err(|e| format!("certificat des pages : {e}"))?;
+        .map_err(|e| t::page_certificate().colon(e))?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok((config, not_after))
 }

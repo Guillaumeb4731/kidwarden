@@ -1,6 +1,8 @@
 //! Client du socket de kidwardend : une connexion, des requêtes l'une après l'autre.
 
+use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{MAX_LINE, PROTOCOL_VERSION, Request, Response};
+use kidwarden_core::texts;
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
@@ -23,14 +25,60 @@ pub enum Error {
     Protocol(String),
 }
 
+texts! {
+    fn unreachable(error: &str) {
+        fr: "démon kidwardend injoignable : {error}",
+        en: "cannot reach the kidwardend daemon: {error}",
+        es: "no se puede acceder al demonio kidwardend: {error}",
+        it: "impossibile raggiungere il demone kidwardend: {error}",
+    }
+    fn interrupted(error: &str) {
+        fr: "connexion au démon interrompue : {error}",
+        en: "connection to the daemon interrupted: {error}",
+        es: "conexión con el demonio interrumpida: {error}",
+        it: "connessione al demone interrotta: {error}",
+    }
+    fn timeout() {
+        fr: "le démon ne répond pas",
+        en: "the daemon does not answer",
+        es: "el demonio no responde",
+        it: "il demone non risponde",
+    }
+    fn garbled(error: &str) {
+        fr: "réponse du démon incompréhensible : {error}",
+        en: "incomprehensible answer from the daemon: {error}",
+        es: "respuesta incomprensible del demonio: {error}",
+        it: "risposta incomprensibile del demone: {error}",
+    }
+    fn other_protocol(daemon: u32, client: u32) {
+        fr: "protocole {daemon}, ce client parle le protocole {client}",
+        en: "protocol {daemon}, this client speaks protocol {client}",
+        es: "protocolo {daemon}, este cliente habla el protocolo {client}",
+        it: "protocollo {daemon}, questo client parla il protocollo {client}",
+    }
+    fn too_long() {
+        fr: "réponse trop longue",
+        en: "answer too long",
+        es: "respuesta demasiado larga",
+        it: "risposta troppo lunga",
+    }
+}
+
+impl Error {
+    pub fn text(&self) -> Text {
+        match self {
+            Self::Connect(e) => unreachable(&e.to_string()),
+            Self::Io(e) => interrupted(&e.to_string()),
+            Self::Timeout => timeout(),
+            Self::Protocol(m) => garbled(m),
+        }
+    }
+}
+
+/// Dans la langue du processus.
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Connect(e) => write!(f, "démon kidwardend injoignable : {e}"),
-            Self::Io(e) => write!(f, "connexion au démon interrompue : {e}"),
-            Self::Timeout => write!(f, "le démon ne répond pas"),
-            Self::Protocol(m) => write!(f, "réponse du démon incompréhensible : {m}"),
-        }
+        self.text().fmt(f)
     }
 }
 
@@ -57,9 +105,9 @@ impl Client {
             Response::Hello { protocol, .. } if *protocol == PROTOCOL_VERSION => {
                 Ok((client, hello))
             }
-            Response::Hello { protocol, .. } => Err(Error::Protocol(format!(
-                "protocole {protocol}, ce client parle le protocole {PROTOCOL_VERSION}"
-            ))),
+            Response::Hello { protocol, .. } => Err(Error::Protocol(
+                other_protocol(*protocol, PROTOCOL_VERSION).to_string(),
+            )),
             other => Err(Error::Protocol(format!("{other:?}"))),
         }
     }
@@ -89,7 +137,7 @@ impl Client {
             return Err(Error::Io(std::io::ErrorKind::UnexpectedEof.into()));
         }
         if n > MAX_LINE {
-            return Err(Error::Protocol("réponse trop longue".into()));
+            return Err(Error::Protocol(too_long().to_string()));
         }
         serde_json::from_str(&self.line).map_err(|e| Error::Protocol(e.to_string()))
     }

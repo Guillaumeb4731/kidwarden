@@ -1,6 +1,8 @@
 //! Téléchargements : FTP pour l'université de Toulouse, HTTPS pour les sources
 //! complémentaires. Tout est borné en temps et en taille.
 
+use crate::texts as t;
+use kidwarden_core::i18n::Text;
 use md5::{Digest, Md5};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -34,71 +36,65 @@ pub const TOULOUSE: Ftp = Ftp {
 impl Ftp {
     /// Connexion anonyme, en IPv4 : le serveur n'a pas d'adresse IPv6 et la
     /// recherche AAAA met une quinzaine de secondes à échouer.
-    fn connect(&self) -> Result<FtpStream, String> {
+    fn connect(&self) -> Result<FtpStream, Text> {
         let addr: SocketAddr = (self.host, 21)
             .to_socket_addrs()
-            .map_err(|e| format!("{} : {e}", self.host))?
+            .map_err(|e| Text::ctx(self.host, e))?
             .find(SocketAddr::is_ipv4)
-            .ok_or_else(|| format!("{} : pas d'adresse IPv4", self.host))?;
+            .ok_or_else(|| t::no_ipv4(self.host))?;
         let mut ftp = FtpStream::connect_timeout(addr, CONNECT_TIMEOUT)
-            .map_err(|e| format!("{} : {e}", self.host))?;
+            .map_err(|e| Text::ctx(self.host, e))?;
         let _ = ftp.get_ref().set_read_timeout(Some(READ_TIMEOUT));
         ftp.login("anonymous", "anonymous@")
-            .map_err(|e| format!("{} : connexion refusée : {e}", self.host))?;
+            .map_err(|e| t::login_refused(self.host, &e.to_string()))?;
         ftp.transfer_type(FileType::Binary)
-            .map_err(|e| format!("{} : {e}", self.host))?;
+            .map_err(|e| Text::ctx(self.host, e))?;
         Ok(ftp)
     }
 
     /// Somme MD5 de l'archive, lue dans MD5SUM.LST.
-    pub fn archive_md5(&self) -> Result<String, String> {
+    pub fn archive_md5(&self) -> Result<String, Text> {
         let mut ftp = self.connect()?;
         let path = format!("{}/{}", self.dir, self.sums);
         let text = ftp
             .retr_as_buffer(&path)
-            .map_err(|e| format!("{path} : {e}"))?
+            .map_err(|e| Text::ctx(&path, e))?
             .into_inner();
         let _ = ftp.quit();
         parse_md5_list(&String::from_utf8_lossy(&text), self.archive)
-            .ok_or_else(|| format!("{path} : somme de {} introuvable", self.archive))
+            .ok_or_else(|| t::sum_not_found(&path, self.archive))
     }
 
     /// Télécharge l'archive dans `dest` et vérifie sa somme MD5.
-    pub fn download_archive(&self, dest: &Path, md5: &str) -> Result<u64, String> {
+    pub fn download_archive(&self, dest: &Path, md5: &str) -> Result<u64, Text> {
         let mut ftp = self.connect()?;
         let path = format!("{}/{}", self.dir, self.archive);
-        let mut stream = ftp
-            .retr_as_stream(&path)
-            .map_err(|e| format!("{path} : {e}"))?;
+        let mut stream = ftp.retr_as_stream(&path).map_err(|e| Text::ctx(&path, e))?;
         let _ = stream.get_ref().set_read_timeout(Some(READ_TIMEOUT));
-        let mut file =
-            std::fs::File::create(dest).map_err(|e| format!("{} : {e}", dest.display()))?;
+        let mut file = std::fs::File::create(dest).map_err(|e| Text::ctx(dest.display(), e))?;
         let mut hasher = Md5::new();
         let mut buf = vec![0u8; 64 << 10];
         let mut total = 0u64;
         loop {
-            let n = stream.read(&mut buf).map_err(|e| format!("{path} : {e}"))?;
+            let n = stream.read(&mut buf).map_err(|e| Text::ctx(&path, e))?;
             if n == 0 {
                 break;
             }
             total += n as u64;
             if total > MAX_ARCHIVE {
-                return Err(format!("{path} : archive anormalement grande"));
+                return Err(t::archive_too_big(&path));
             }
             hasher.update(&buf[..n]);
             file.write_all(&buf[..n])
-                .map_err(|e| format!("{} : {e}", dest.display()))?;
+                .map_err(|e| Text::ctx(dest.display(), e))?;
         }
         ftp.finalize_retr_stream(stream)
-            .map_err(|e| format!("{path} : {e}"))?;
+            .map_err(|e| Text::ctx(&path, e))?;
         let _ = ftp.quit();
-        file.sync_all()
-            .map_err(|e| format!("{} : {e}", dest.display()))?;
+        file.sync_all().map_err(|e| Text::ctx(dest.display(), e))?;
         let got = hex(&hasher.finalize());
         if got != md5 {
-            return Err(format!(
-                "{path} : somme MD5 incorrecte ({got} au lieu de {md5}), archive abîmée"
-            ));
+            return Err(t::bad_md5(&path, &got, md5));
         }
         Ok(total)
     }
@@ -133,13 +129,13 @@ pub fn http_agent() -> ureq::Agent {
         .into()
 }
 
-pub fn http_get(agent: &ureq::Agent, url: &str) -> Result<String, String> {
-    let mut resp = agent.get(url).call().map_err(|e| format!("{url} : {e}"))?;
+pub fn http_get(agent: &ureq::Agent, url: &str) -> Result<String, Text> {
+    let mut resp = agent.get(url).call().map_err(|e| Text::ctx(url, e))?;
     resp.body_mut()
         .with_config()
         .limit(MAX_LIST)
         .read_to_string()
-        .map_err(|e| format!("{url} : {e}"))
+        .map_err(|e| Text::ctx(url, e))
 }
 
 #[cfg(test)]

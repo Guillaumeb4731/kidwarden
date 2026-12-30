@@ -3,6 +3,7 @@
 //! (auth_admin_keep), polkit fait taper le mot de passe d'un administrateur
 //! par l'agent d'authentification de la session du client.
 
+use kidwarden_core::i18n::Text;
 use std::collections::HashMap;
 use tokio::sync::OnceCell;
 use zbus::zvariant::Value;
@@ -55,17 +56,17 @@ pub fn start_time(pid: u32) -> Option<u64> {
 static BUS: OnceCell<zbus::Connection> = OnceCell::const_new();
 
 /// Connexion au bus système, partagée (polkit, systemd).
-pub async fn bus() -> Result<&'static zbus::Connection, String> {
+pub async fn bus() -> Result<&'static zbus::Connection, Text> {
     BUS.get_or_try_init(zbus::Connection::system)
         .await
-        .map_err(|e| format!("bus système D-Bus injoignable : {e}"))
+        .map_err(|e| crate::texts::bus_unreachable(&e.to_string()))
 }
 
-pub async fn check(subject: Subject, action: &str) -> Result<Outcome, String> {
+pub async fn check(subject: Subject, action: &str) -> Result<Outcome, Text> {
     let bus = bus().await?;
     let authority = AuthorityProxy::new(bus)
         .await
-        .map_err(|e| format!("polkit injoignable : {e}"))?;
+        .map_err(|e| crate::texts::polkit_unreachable(&e.to_string()))?;
     let mut details = HashMap::new();
     details.insert("pid", Value::U32(subject.pid));
     details.insert("start-time", Value::U64(subject.start_time));
@@ -79,7 +80,7 @@ pub async fn check(subject: Subject, action: &str) -> Result<Outcome, String> {
             "",
         )
         .await
-        .map_err(|e| format!("polkit : {e}"))?;
+        .map_err(|e| Text::ctx("polkit", e))?;
     Ok(if authorized {
         Outcome::Authorized
     } else if challenge {

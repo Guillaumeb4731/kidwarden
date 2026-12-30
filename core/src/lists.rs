@@ -2,6 +2,7 @@
 //! listes, état des mises à jour.
 
 use crate::config::is_valid_domain;
+use crate::i18n::Text;
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -105,17 +106,17 @@ pub struct Index {
 pub struct ListsStatus {
     /// Une mise à jour est en cours.
     pub running: bool,
-    /// Étape en cours, en français.
-    pub step: Option<String>,
+    /// Étape en cours.
+    pub step: Option<Text>,
     /// Dernière vérification réussie des sources (secondes depuis 1970).
     pub last_check: Option<u64>,
     /// Dernière tentative, réussie ou non.
     pub last_attempt: Option<u64>,
     /// Erreur de la dernière tentative, si elle a échoué.
-    pub last_error: Option<String>,
+    pub last_error: Option<Text>,
     /// Sources indisponibles lors de la dernière mise à jour (version précédente gardée).
     #[serde(default)]
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
     /// Date des listes en service.
     pub built: Option<u64>,
     /// Nombre de catégories en service.

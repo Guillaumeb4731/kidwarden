@@ -1,6 +1,8 @@
 //! Pilotage du service kidwarden-dnscrypt par systemd (D-Bus), et vérification
 //! que le résolveur répond.
 
+use crate::texts as t;
+use kidwarden_core::i18n::Text;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::UdpSocket;
@@ -34,8 +36,8 @@ pub struct Service {
     name: String,
 }
 
-fn err(e: zbus::Error) -> String {
-    format!("systemd : {e}")
+fn err(e: zbus::Error) -> Text {
+    Text::ctx("systemd", e)
 }
 
 impl Service {
@@ -43,14 +45,14 @@ impl Service {
         Self { name }
     }
 
-    async fn manager(&self) -> Result<ManagerProxy<'static>, String> {
+    async fn manager(&self) -> Result<ManagerProxy<'static>, Text> {
         ManagerProxy::new(crate::polkit::bus().await?)
             .await
             .map_err(err)
     }
 
     /// État du service : active, inactive, failed, activating…
-    pub async fn state(&self) -> Result<String, String> {
+    pub async fn state(&self) -> Result<String, Text> {
         let path = self
             .manager()
             .await?
@@ -65,15 +67,12 @@ impl Service {
             .await
             .map_err(err)?;
         if unit.load_state().await.map_err(err)? == "not-found" {
-            return Err(format!(
-                "le service {} n'est pas installé (paquet incomplet)",
-                self.name
-            ));
+            return Err(t::unit_not_installed(&self.name));
         }
         unit.active_state().await.map_err(err)
     }
 
-    pub async fn start(&self) -> Result<(), String> {
+    pub async fn start(&self) -> Result<(), Text> {
         self.manager()
             .await?
             .start_unit(&self.name, "replace")
@@ -82,7 +81,7 @@ impl Service {
             .map_err(err)
     }
 
-    pub async fn restart(&self) -> Result<(), String> {
+    pub async fn restart(&self) -> Result<(), Text> {
         self.manager()
             .await?
             .restart_unit(&self.name, "replace")
@@ -91,7 +90,7 @@ impl Service {
             .map_err(err)
     }
 
-    pub async fn stop(&self) -> Result<(), String> {
+    pub async fn stop(&self) -> Result<(), Text> {
         self.manager()
             .await?
             .stop_unit(&self.name, "replace")
@@ -102,7 +101,7 @@ impl Service {
 
     /// Attend que le résolveur réponde ; il charge d'abord la liste des serveurs
     /// et les règles (plusieurs millions de noms).
-    pub async fn wait_ready(&self, addr: SocketAddr, limit: Duration) -> Result<(), String> {
+    pub async fn wait_ready(&self, addr: SocketAddr, limit: Duration) -> Result<(), Text> {
         let begin = tokio::time::Instant::now();
         let until = begin + limit;
         loop {
@@ -111,20 +110,13 @@ impl Service {
             let stopped = state == "failed"
                 || (state == "inactive" && begin.elapsed() > Duration::from_secs(5));
             if stopped {
-                return Err(format!(
-                    "dnscrypt-proxy s'est arrêté ({state}) : voir « journalctl -u {} »",
-                    self.name
-                ));
+                return Err(t::dnscrypt_stopped(&state, &self.name));
             }
             if probe(addr).await {
                 return Ok(());
             }
             if tokio::time::Instant::now() >= until {
-                return Err(format!(
-                    "dnscrypt-proxy ne répond pas après {} s : voir « journalctl -u {} »",
-                    limit.as_secs(),
-                    self.name
-                ));
+                return Err(t::dnscrypt_silent(limit.as_secs(), &self.name));
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }

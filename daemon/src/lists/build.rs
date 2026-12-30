@@ -12,6 +12,8 @@
 //! ```
 
 use super::fetch;
+use crate::texts as t;
+use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::{Entry, Index, ListCategory, Source, classify};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -96,7 +98,7 @@ pub const GENERATED: &[Generated] = &[
 
 impl Generated {
     /// Télécharge et rend les entrées, une par ligne, triées et sans doublons.
-    pub fn fetch(&self, agent: &ureq::Agent) -> Result<String, String> {
+    pub fn fetch(&self, agent: &ureq::Agent) -> Result<String, Text> {
         let mut entries = Vec::new();
         for url in self.urls {
             let body = fetch::http_get(agent, url)?;
@@ -112,26 +114,20 @@ impl Generated {
         self.finish(entries)
     }
 
-    fn finish(&self, mut entries: Vec<String>) -> Result<String, String> {
+    fn finish(&self, mut entries: Vec<String>) -> Result<String, Text> {
         entries.sort();
         entries.dedup();
         if entries.len() < self.min {
-            return Err(format!(
-                "{} entrées seulement (au moins {} attendues)",
-                entries.len(),
-                self.min
-            ));
+            return Err(t::too_few_entries(entries.len(), self.min));
         }
         Ok(entries.join("\n") + "\n")
     }
 }
 
-fn onionoo_addresses(body: &str) -> Result<Vec<String>, String> {
+fn onionoo_addresses(body: &str) -> Result<Vec<String>, Text> {
     let v: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| format!("réponse Onionoo illisible : {e}"))?;
-    let relays = v["relays"]
-        .as_array()
-        .ok_or("réponse Onionoo sans « relays »")?;
+        serde_json::from_str(body).map_err(|e| t::onionoo_unreadable(&e.to_string()))?;
+    let relays = v["relays"].as_array().ok_or_else(t::onionoo_no_relays)?;
     Ok(relays
         .iter()
         .filter_map(|r| r["a"].as_array())
@@ -232,8 +228,8 @@ fn category(
 
 /// Lit l'archive de Toulouse : blacklists/<catégorie>/domains et usage.
 /// Les catégories en lien symbolique (alias) sont ignorées, comme avant.
-pub fn unpack_toulouse(archive: &Path, staging: &Path) -> Result<Vec<ListCategory>, String> {
-    let err = |e: std::io::Error| format!("archive de Toulouse : {e}");
+pub fn unpack_toulouse(archive: &Path, staging: &Path) -> Result<Vec<ListCategory>, Text> {
+    let err = |e: std::io::Error| t::toulouse_archive().colon(e);
     let gz = flate2::read::GzDecoder::new(BufReader::new(File::open(archive).map_err(err)?));
     let mut tar = tar::Archive::new(gz.take(MAX_UNPACKED));
     let mut counts: BTreeMap<String, (u64, u64, u64)> = BTreeMap::new();
@@ -265,7 +261,7 @@ pub fn unpack_toulouse(archive: &Path, staging: &Path) -> Result<Vec<ListCategor
         }
     }
     if counts.is_empty() {
-        return Err("archive de Toulouse sans aucune catégorie".into());
+        return Err(t::toulouse_empty());
     }
     Ok(counts
         .into_iter()
@@ -281,7 +277,7 @@ fn reuse_toulouse(
     current: &Path,
     index: &Index,
     staging: &Path,
-) -> Result<Vec<ListCategory>, String> {
+) -> Result<Vec<ListCategory>, Text> {
     let mut out = Vec::new();
     for c in index
         .categories
@@ -289,11 +285,11 @@ fn reuse_toulouse(
         .filter(|c| c.source == Source::Toulouse)
     {
         let (from, to) = (current.join(&c.name), staging.join(&c.name));
-        fs::create_dir_all(&to).map_err(|e| format!("{} : {e}", to.display()))?;
+        fs::create_dir_all(&to).map_err(|e| Text::ctx(to.display(), e))?;
         for f in ["domains", "ipv4", "ipv6"] {
             if fs::hard_link(from.join(f), to.join(f)).is_err() {
                 fs::copy(from.join(f), to.join(f))
-                    .map_err(|e| format!("{} : {e}", from.join(f).display()))?;
+                    .map_err(|e| Text::ctx(from.join(f).display(), e))?;
             }
         }
         out.push(c.clone());
@@ -309,8 +305,8 @@ pub enum Toulouse<'a> {
     Reuse(&'a Path, &'a Index),
 }
 
-fn io(p: &Path) -> impl Fn(std::io::Error) -> String + '_ {
-    move |e| format!("{} : {e}", p.display())
+fn io(p: &Path) -> impl Fn(std::io::Error) -> Text + '_ {
+    move |e| Text::ctx(p.display(), e)
 }
 
 /// Construit une génération complète et la met en service.
@@ -320,7 +316,7 @@ pub fn build(
     toulouse_md5: &str,
     generated: &[(String, String)],
     now: u64,
-) -> Result<Index, String> {
+) -> Result<Index, Text> {
     let name = format!("gen-{now}");
     let staging = dir.join(format!(".{name}.tmp"));
     let _ = fs::remove_dir_all(&staging);
@@ -373,11 +369,11 @@ pub fn build(
 }
 
 /// Remplace le lien `current` d'un seul coup.
-fn switch_current(dir: &Path, name: &str) -> Result<(), String> {
+fn switch_current(dir: &Path, name: &str) -> Result<(), Text> {
     let tmp = dir.join(".current.tmp");
     let _ = fs::remove_file(&tmp);
-    std::os::unix::fs::symlink(name, &tmp).map_err(|e| format!("{} : {e}", tmp.display()))?;
-    fs::rename(&tmp, dir.join("current")).map_err(|e| format!("{} : {e}", dir.display()))?;
+    std::os::unix::fs::symlink(name, &tmp).map_err(|e| Text::ctx(tmp.display(), e))?;
+    fs::rename(&tmp, dir.join("current")).map_err(|e| Text::ctx(dir.display(), e))?;
     if let Ok(d) = File::open(dir) {
         let _ = d.sync_all();
     }

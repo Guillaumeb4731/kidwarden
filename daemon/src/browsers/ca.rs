@@ -50,7 +50,8 @@ pub struct Ca {
 
 impl Ca {
     fn from_pem(pem: String) -> io::Result<Self> {
-        let der = pem_body(&pem).ok_or_else(|| invalid("certificat illisible"))?;
+        let der = pem_body(&pem)
+            .ok_or_else(|| invalid(&crate::texts::unreadable_certificate().to_string()))?;
         let digest = ring::digest::digest(&ring::digest::SHA256, &der);
         let fingerprint = digest
             .as_ref()
@@ -170,7 +171,7 @@ fn create(dir: &Path, hosts: &[String], now: i64) -> io::Result<Ca> {
     });
     let mut serial = [0u8; 16];
     ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut serial)
-        .map_err(|_| io::Error::other("générateur aléatoire indisponible"))?;
+        .map_err(|_| io::Error::other(crate::texts::no_random().to_string()))?;
     serial[0] &= 0x7f;
     params.serial_number = Some(SerialNumber::from_slice(&serial));
     let at = |t: i64| OffsetDateTime::from_unix_timestamp(t).map_err(|e| invalid(&e.to_string()));
@@ -193,7 +194,7 @@ fn create(dir: &Path, hosts: &[String], now: i64) -> io::Result<Ca> {
         &serde_json::to_vec_pretty(&meta).expect("sérialisable"),
         0o644,
     )?;
-    eprintln!("navigateurs : autorité de certification locale créée");
+    eprintln!("{}", crate::texts::ca_created());
     Ca::from_pem(cert.pem())
 }
 
@@ -216,7 +217,7 @@ pub fn issuer(dir: &Path) -> io::Result<(Ca, Issuer<'static, KeyPair>)> {
         serde_json::from_slice(&fs::read(dir.join(META))?).map_err(|e| invalid(&e.to_string()))?;
     let cn = meta
         .common_name
-        .ok_or_else(|| invalid("autorité sans nom commun"))?;
+        .ok_or_else(|| invalid(&crate::texts::no_common_name().to_string()))?;
     let key = KeyPair::from_pem(&fs::read_to_string(dir.join(KEY))?)
         .map_err(|e| invalid(&e.to_string()))?;
     let ca = Ca::from_pem(fs::read_to_string(dir.join(CERT))?)?;

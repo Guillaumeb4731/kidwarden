@@ -4,7 +4,7 @@ Ce dépôt remplace à terme les scripts shell de CTparental. Il est en cours de
 développement. Il télécharge les listes, fait tourner le résolveur filtrant, tient
 le pare-feu, applique les horaires et pose les politiques des navigateurs et la
 recherche sécurisée. Il s'installe par les paquets `kidwarden` et `kidwarden-gui`
-(deb, rpm, Arch). Restent les traductions.
+(deb, rpm, Arch) et parle français, anglais, espagnol et italien.
 
 ## Architecture
 
@@ -59,6 +59,29 @@ Les droits sont vérifiés par le démon :
 
 Un compte enfant peut ouvrir l'interface, mais il ne passe pas l'écran
 d'authentification sans le mot de passe d'un administrateur.
+
+## Langues
+
+Français, anglais, espagnol et italien ; anglais pour toute autre langue.
+
+- **Interface et `kidwardenctl`** : langue de la session, lue comme gettext
+  (`LANGUAGE` si la locale n'est pas C, puis `LC_ALL`, `LC_MESSAGES`, `LANG`).
+- **Messages du démon** (erreurs, état, problèmes de configuration, descriptions
+  des catégories) : envoyés dans les quatre langues (`Text` de
+  `core/src/i18n.rs`) ; chaque client affiche la sienne. Le démon n'a donc pas à
+  connaître la langue de ses clients.
+- **Journal du démon et `--setup`/`--uninstall`** : langue du système
+  (`/etc/locale.conf` ou `/etc/default/locale`, transmise par systemd).
+- **Notifications aux enfants** (fin de session, temps web) : langue de la session
+  du compte, lue dans l'environnement de son gestionnaire systemd ; à défaut, celle
+  du système.
+
+Textes Rust : macro `texts!` (`core/src/i18n.rs`) dans un module `texts.rs` par
+programme ; chaque langue est obligatoire et chaque paramètre doit paraître dans
+chaque traduction, sinon la compilation échoue. Textes de l'interface :
+`gui/ui/src/lib/i18n/{fr,en,es,it}.ts`, le français fait référence et
+`svelte-check` refuse une clé manquante. Ajouter une langue : une variante de
+`Lang`, une traduction dans chaque `texts!` et un fichier dans `lib/i18n`.
 
 ## Configuration
 
@@ -489,7 +512,11 @@ Fait :
     `nsswitch.conf` et retirent politiques, autorité et table nftables. Paquets
     Arch installés et retirés dans un conteneur.
 - paquets `kidwarden` et `kidwarden-gui` : deb, rpm, Arch.
+- traductions : français, anglais, espagnol et italien pour l'interface,
+  `kidwardenctl`, les messages du démon et le catalogue des catégories.
+  - vérifiées sur Fedora 45 et Ubuntu 26.04 (paquets) : `kidwardenctl` dans les
+    quatre langues et ses replis (`LANGUAGE`, locale C, langue non traduite),
+    problèmes de configuration dans la langue du client, journal du démon dans
+    celle du système, interface en espagnol et en italien (catégories comprises).
 
-À faire, en portant les scripts de CTparental une fonction après l'autre :
-
-1. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.
+À faire : le reste du shell (paragraphes « Reste du shell non repris » plus haut).

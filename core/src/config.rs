@@ -26,7 +26,9 @@
 //! ```
 
 use crate::catalog::CATALOG;
+use crate::i18n::Text;
 use crate::schedule::{DAY_KEYS, Week};
+use crate::texts;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -260,11 +262,11 @@ pub struct User {
     pub schedule: Week,
 }
 
-/// Un problème trouvé dans la configuration : où, et quoi (en français).
+/// Un problème trouvé dans la configuration : où, et quoi.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Issue {
     pub path: String,
-    pub message: String,
+    pub message: Text,
 }
 
 impl std::fmt::Display for Issue {
@@ -294,11 +296,11 @@ impl Context {
             check_categories: true,
             ..Self::default()
         };
-        for (name, _, _, white) in CATALOG {
-            if *white {
-                ctx.whitelist.insert(name.to_string());
+        for k in CATALOG {
+            if k.whitelist {
+                ctx.whitelist.insert(k.name.to_string());
             } else {
-                ctx.blacklist.insert(name.to_string());
+                ctx.blacklist.insert(k.name.to_string());
             }
         }
         ctx
@@ -323,10 +325,7 @@ impl Config {
 
     pub fn to_toml(&self) -> String {
         let body = toml::to_string_pretty(self).expect("configuration sérialisable");
-        format!(
-            "# Configuration de KidWarden, écrite par kidwardend.\n\
-             # Modifiable à la main : le démon la relit et la vérifie.\n\n{body}"
-        )
+        format!("{}\n\n{body}", texts::config_header())
     }
 
     /// Met les listes en forme : domaines en minuscules, sans doublons, triés.
@@ -361,15 +360,12 @@ impl Config {
     /// Problèmes de la configuration ; vide si elle est valable.
     pub fn validate(&self, ctx: &Context) -> Vec<Issue> {
         let mut out = Vec::new();
-        let mut issue = |path: String, message: String| out.push(Issue { path, message });
+        let mut issue = |path: String, message: Text| out.push(Issue { path, message });
 
         if self.version != CONFIG_VERSION {
             issue(
                 "version".into(),
-                format!(
-                    "version {} non prise en charge (attendu {CONFIG_VERSION})",
-                    self.version
-                ),
+                texts::version_unsupported(self.version, CONFIG_VERSION),
             );
         }
         let f = &self.filtering;
@@ -379,15 +375,9 @@ impl Config {
         ] {
             for c in list {
                 if !is_valid_category(c) {
-                    issue(
-                        format!("filtering.{key}"),
-                        format!("nom de catégorie invalide « {c} »"),
-                    );
+                    issue(format!("filtering.{key}"), texts::bad_category(c));
                 } else if ctx.check_categories && !known.contains(c) {
-                    issue(
-                        format!("filtering.{key}"),
-                        format!("catégorie inconnue « {c} »"),
-                    );
+                    issue(format!("filtering.{key}"), texts::unknown_category(c));
                 }
             }
         }
@@ -397,51 +387,39 @@ impl Config {
         ] {
             for d in list {
                 if !is_valid_domain(d) {
-                    issue(
-                        format!("filtering.{key}"),
-                        format!("nom de domaine invalide « {d} »"),
-                    );
+                    issue(format!("filtering.{key}"), texts::bad_domain(d));
                 }
             }
         }
         let allowed: BTreeSet<_> = f.allowed_domains.iter().collect();
         for d in f.blocked_domains.iter().filter(|d| allowed.contains(d)) {
-            issue(
-                "filtering".into(),
-                format!("« {d} » est à la fois bloqué et permis"),
-            );
+            issue("filtering".into(), texts::blocked_and_allowed(d));
         }
         if !(1..=30).contains(&self.updates.interval_days) {
             issue(
                 "updates.interval_days".into(),
-                format!(
-                    "{} jours : choisir entre 1 et 30",
-                    self.updates.interval_days
-                ),
+                texts::interval_days(self.updates.interval_days.into()),
             );
         }
         let servers = &self.dns.servers;
         if servers.is_empty() {
-            issue("dns.servers".into(), "au moins un serveur DNS".into());
+            issue("dns.servers".into(), texts::no_dns_server());
         } else if servers.len() > MAX_DNS_SERVERS {
             issue(
                 "dns.servers".into(),
-                format!("{MAX_DNS_SERVERS} serveurs au plus"),
+                texts::too_many_dns_servers(MAX_DNS_SERVERS),
             );
         }
         for s in servers.iter().filter(|s| !is_valid_dns_server(s)) {
-            issue(
-                "dns.servers".into(),
-                format!("nom de serveur invalide « {s} »"),
-            );
+            issue("dns.servers".into(), texts::bad_dns_server(s));
         }
         for (name, user) in &self.users {
             let path = format!("users.{name}");
             if !is_valid_username(name) {
-                issue(path.clone(), "nom de compte invalide".into());
+                issue(path.clone(), texts::bad_username());
             } else if let Some(users) = &ctx.users {
                 if !users.contains(name) {
-                    issue(path.clone(), "ce compte n'existe pas sur la machine".into());
+                    issue(path.clone(), texts::no_such_user());
                 }
             }
             for (key, day) in DAY_KEYS.iter().zip(user.schedule.days()) {

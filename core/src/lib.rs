@@ -2,9 +2,11 @@
 
 pub mod catalog;
 pub mod config;
+pub mod i18n;
 pub mod lists;
 pub mod protocol;
 pub mod schedule;
+pub mod texts;
 pub mod users;
 
 /// Fichier de configuration du démon.

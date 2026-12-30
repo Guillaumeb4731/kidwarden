@@ -5,8 +5,10 @@ use crate::dns::Dns;
 use crate::lists::Lists;
 use crate::polkit::{self, Outcome, Subject};
 use crate::store::Store;
-use kidwarden_core::catalog::CATALOG;
+use crate::texts as t;
+use kidwarden_core::catalog::{self, CATALOG};
 use kidwarden_core::config::{Config, Context, DEFAULT_BLACKLIST, Issue};
+use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{
     Category, ErrorCode, MAX_LINE, PROTOCOL_VERSION, Request, Response, Status, SystemUser,
 };
@@ -41,7 +43,7 @@ pub async fn serve(shared: Arc<Shared>, stream: UnixStream) {
     let cred = match stream.peer_cred() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("identité du client illisible : {e}");
+            eprintln!("{}", t::peer_unreadable(&e.to_string()));
             return;
         }
     };
@@ -49,10 +51,7 @@ pub async fn serve(shared: Arc<Shared>, stream: UnixStream) {
     // lue tout de suite, avant que le pid puisse être réutilisé
     let start = pid.and_then(polkit::start_time);
     let (Some(pid), Some(start_time)) = (pid, start) else {
-        eprintln!(
-            "client sans pid lisible (uid {}) : connexion fermée",
-            cred.uid()
-        );
+        eprintln!("{}", t::peer_without_pid(cred.uid()));
         return;
     };
     let mut conn = Conn {
@@ -81,11 +80,11 @@ pub async fn serve(shared: Arc<Shared>, stream: UnixStream) {
             return;
         }
         let response = if n > MAX_LINE {
-            error(ErrorCode::BadRequest, "requête trop longue")
+            error(ErrorCode::BadRequest, t::request_too_long())
         } else {
             match serde_json::from_str::<Request>(&line) {
                 Ok(req) => handle(&shared, &mut conn, req).await,
-                Err(e) => error(ErrorCode::BadRequest, &format!("requête illisible : {e}")),
+                Err(e) => error(ErrorCode::BadRequest, t::request_unreadable(&e.to_string())),
             }
         };
         let mut out = serde_json::to_vec(&response).expect("réponse sérialisable");
@@ -96,19 +95,13 @@ pub async fn serve(shared: Arc<Shared>, stream: UnixStream) {
     }
 }
 
-fn error(code: ErrorCode, message: &str) -> Response {
-    Response::Error {
-        code,
-        message: message.to_owned(),
-    }
+fn error(code: ErrorCode, message: Text) -> Response {
+    Response::Error { code, message }
 }
 
 async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
     if req.needs_authorization() && !conn.authorized {
-        return error(
-            ErrorCode::AuthRequired,
-            "authentification d'un administrateur nécessaire",
-        );
+        return error(ErrorCode::AuthRequired, t::auth_required());
     }
     match req {
         Request::Hello => Response::Hello {
@@ -129,7 +122,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 filtering_enabled: c.filtering.enabled,
                 mode: c.filtering.mode,
                 time_limits_enabled: c.time_limits.enabled,
-                config_error: store.error().map(str::to_owned),
+                config_error: store.error().cloned(),
                 uptime_secs: shared.started.elapsed().as_secs(),
                 lists: shared.lists.status(),
                 dns: shared.dns.status(),
@@ -145,15 +138,15 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
         Request::UpdateLists => {
             if shared.lists.start_update() {
                 eprintln!(
-                    "mise à jour des listes demandée par uid {} (pid {})",
-                    conn.subject.uid, conn.subject.pid
+                    "{}",
+                    t::update_requested(conn.subject.uid, conn.subject.pid)
                 );
             }
             Response::Lists(shared.lists.status())
         }
         Request::ListUsers => match system_users() {
             Ok(users) => Response::Users { users },
-            Err(e) => error(ErrorCode::Internal, &e),
+            Err(e) => error(ErrorCode::Internal, e),
         },
         Request::GetConfig => {
             let mut store = shared.store.lock().await;
@@ -180,10 +173,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 return r;
             }
             if revision != store.revision() {
-                return error(
-                    ErrorCode::Conflict,
-                    "la configuration a été modifiée entre-temps : rechargez-la",
-                );
+                return error(ErrorCode::Conflict, t::conflict());
             }
             if config == *store.config() {
                 return Response::Saved {
@@ -195,16 +185,10 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                     shared.dns.kick();
                     shared.hours.kick();
                     shared.browsers.kick();
-                    eprintln!(
-                        "configuration enregistrée (révision {revision}) par uid {} (pid {})",
-                        conn.subject.uid, conn.subject.pid
-                    );
+                    eprintln!("{}", t::saved(revision, conn.subject.uid, conn.subject.pid));
                     Response::Saved { revision }
                 }
-                Err(e) => error(
-                    ErrorCode::Internal,
-                    &format!("enregistrement impossible : {e}"),
-                ),
+                Err(e) => error(ErrorCode::Internal, t::save_failed(&e.to_string())),
             }
         }
     }
@@ -217,27 +201,21 @@ async fn authenticate(conn: &mut Conn) -> Response {
     let s = conn.subject;
     match polkit::check(s, POLKIT_ACTION).await {
         Ok(Outcome::Authorized) => {
-            eprintln!("autorisation accordée à uid {} (pid {})", s.uid, s.pid);
+            eprintln!("{}", t::auth_granted(s.uid, s.pid));
             conn.authorized = true;
             Response::Authorized
         }
         Ok(Outcome::Denied) => {
-            eprintln!("autorisation refusée à uid {} (pid {})", s.uid, s.pid);
-            error(ErrorCode::NotAuthorized, "autorisation refusée")
+            eprintln!("{}", t::auth_denied_log(s.uid, s.pid));
+            error(ErrorCode::NotAuthorized, t::auth_denied())
         }
         Ok(Outcome::NoAgent) => {
-            eprintln!(
-                "autorisation impossible pour uid {} (pid {}) : aucun agent polkit",
-                s.uid, s.pid
-            );
-            error(
-                ErrorCode::NotAuthorized,
-                "aucun agent d'authentification polkit pour demander le mot de passe",
-            )
+            eprintln!("{}", t::no_agent_log(s.uid, s.pid));
+            error(ErrorCode::NotAuthorized, t::no_agent())
         }
         Err(e) => {
             eprintln!("{e}");
-            error(ErrorCode::Internal, &e)
+            error(ErrorCode::Internal, e)
         }
     }
 }
@@ -255,7 +233,7 @@ fn check(config: &mut Config, current: &Config, lists: &Lists) -> Result<(), Res
     let mut known: BTreeSet<String> = current.users.keys().cloned().collect();
     known.extend(
         system_users()
-            .map_err(|e| error(ErrorCode::Internal, &e))?
+            .map_err(|e| error(ErrorCode::Internal, e))?
             .into_iter()
             .map(|u| u.name),
     );
@@ -277,29 +255,26 @@ fn catalog(lists: &Lists) -> Vec<Category> {
         .unwrap_or_default();
     let mut out: Vec<Category> = CATALOG
         .iter()
-        .map(|(name, en, fr, white)| {
-            let got = downloaded.iter().find(|c| c.name == *name);
+        .map(|k| {
+            let got = downloaded.iter().find(|c| c.name == k.name);
             Category {
-                name: name.to_string(),
-                description_en: en.to_string(),
-                description_fr: fr.to_string(),
-                blacklist: got.map_or(!*white, |c| c.blacklist),
-                whitelist: got.map_or(*white, |c| c.whitelist),
-                default_selected: DEFAULT_BLACKLIST.contains(name),
+                name: k.name.to_string(),
+                description: k.description(),
+                blacklist: got.map_or(!k.whitelist, |c| c.blacklist),
+                whitelist: got.map_or(k.whitelist, |c| c.whitelist),
+                default_selected: DEFAULT_BLACKLIST.contains(&k.name),
                 available: got.is_some(),
                 entries: got.map_or(0, |c| c.entries()),
             }
         })
         .collect();
     for c in downloaded {
-        if !CATALOG.iter().any(|(n, ..)| *n == c.name) {
+        if catalog::find(&c.name).is_none() {
             // catégorie renommée par Toulouse (audio_video devenue audio-video…)
-            let alias = c.name.replace('-', "_");
-            let desc = CATALOG.iter().find(|(n, ..)| *n == alias);
+            let desc = catalog::find(&c.name.replace('-', "_"));
             out.push(Category {
                 name: c.name.clone(),
-                description_en: desc.map_or(String::new(), |d| d.1.to_owned()),
-                description_fr: desc.map_or(String::new(), |d| d.2.to_owned()),
+                description: desc.map(|k| k.description()).unwrap_or_default(),
                 blacklist: c.blacklist,
                 whitelist: c.whitelist,
                 default_selected: false,
@@ -312,9 +287,8 @@ fn catalog(lists: &Lists) -> Vec<Category> {
     out
 }
 
-pub fn system_users() -> Result<Vec<SystemUser>, String> {
-    let passwd =
-        std::fs::read_to_string("/etc/passwd").map_err(|e| format!("/etc/passwd : {e}"))?;
+pub fn system_users() -> Result<Vec<SystemUser>, Text> {
+    let passwd = std::fs::read_to_string("/etc/passwd").map_err(|e| Text::ctx("/etc/passwd", e))?;
     let defs = std::fs::read_to_string("/etc/login.defs").unwrap_or_default();
     Ok(users::human_users(&passwd, &defs, |h| {
         Path::new(h).is_dir()

@@ -5,6 +5,7 @@
   import { integer } from "../lib/parse.ts";
   import Field from "../components/Field.svelte";
   import Switch from "../components/Switch.svelte";
+  import { m, tx } from "../lib/i18n.ts";
 
   const lists = $derived(S.status.lists);
 </script>
@@ -16,41 +17,41 @@
   </div>
 {/snippet}
 
-<h1>Mises à jour</h1>
-<p class="lead">Listes de l'université Toulouse Capitole et listes publiques complémentaires.</p>
+<h1>{m.pages.updates}</h1>
+<p class="lead">{m.updates.lead}</p>
 
 <div class="card">
   <div class="row spread">
-    <h2>Listes de filtrage</h2>
+    <h2>{m.updates.title}</h2>
     {#if lists.running}
-      <span class="pill on">Mise à jour en cours…</span>
+      <span class="pill on">{m.updates.running}</span>
     {:else}
-      <button class="btn on" onclick={updateLists}>Mettre à jour maintenant</button>
+      <button class="btn on" onclick={updateLists}>{m.updates.now}</button>
     {/if}
   </div>
   <div class="facts">
-    {#if lists.running}{@render row("Étape", lists.step ?? "…")}{/if}
-    {@render row("Catégories", lists.categories)}
-    {@render row("Listes en service", lists.built ? `construites ${ago(lists.built)}` : "aucune : pas encore téléchargées")}
-    {@render row("Dernière vérification", ago(lists.last_check))}
+    {#if lists.running}{@render row(m.updates.step, tx(lists.step) || "…")}{/if}
+    {@render row(m.updates.categories, lists.categories)}
+    {@render row(m.updates.inService, lists.built ? m.updates.built(ago(lists.built)) : m.updates.noneYet)}
+    {@render row(m.updates.lastCheck, ago(lists.last_check))}
     {#if lists.last_error}
-      {@render row("Dernier échec", `${ago(lists.last_attempt)} : ${lists.last_error}`, "bad")}
+      {@render row(m.updates.lastError, `${ago(lists.last_attempt)}${m.colon}${tx(lists.last_error)}`, "bad")}
     {/if}
     {#each lists.warnings as warning}
-      {@render row("Attention", warning, "warning")}
+      {@render row(m.updates.warning, tx(warning), "warning")}
     {/each}
   </div>
 </div>
 
 <div class="card">
   <div class="stack">
-    <Switch label="Mise à jour automatique" bind:checked={S.config.updates.auto} />
+    <Switch label={m.updates.auto} bind:checked={S.config.updates.auto} />
     <label class="row">
-      Tous les
+      {m.updates.every}
       <Field id="updates/interval_days" type="number" min="1" max="30"
         value={`${S.config.updates.interval_days}`} parse={integer(1, 30)}
         onvalue={(v) => (S.config.updates.interval_days = v)} />
-      jours
+      {m.updates.days}
     </label>
   </div>
 </div>

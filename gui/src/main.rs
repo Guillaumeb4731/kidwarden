@@ -5,7 +5,9 @@
 //! mot de passe d'un administrateur avant d'accepter.
 
 use kidwarden_client::{Client, Error};
+use kidwarden_core::i18n::{Lang, Text};
 use kidwarden_core::protocol::{Request, Response};
+use kidwarden_core::texts;
 use std::path::PathBuf;
 use tokio::sync::Mutex;
 
@@ -15,15 +17,37 @@ struct Daemon {
     client: Mutex<Option<Client>>,
 }
 
+texts! {
+    fn window_title() {
+        fr: "KidWarden — contrôle parental",
+        en: "KidWarden — parental control",
+        es: "KidWarden — control parental",
+        it: "KidWarden — controllo parentale",
+    }
+    fn connection_lost() {
+        fr: "connexion au démon perdue",
+        en: "connection to the daemon lost",
+        es: "conexión con el demonio perdida",
+        it: "connessione al demone persa",
+    }
+}
+
+/// Langue de l'interface : celle de la session (LANGUAGE, LC_ALL, LC_MESSAGES,
+/// LANG), anglais si elle n'est pas traduite.
+#[tauri::command]
+fn lang() -> Lang {
+    kidwarden_core::i18n::lang()
+}
+
 /// Envoie une requête au démon. La première ouvre la connexion ; si elle se
 /// coupe (démon redémarré), l'interface le dit et doit se réauthentifier.
 #[tauri::command]
-async fn request(daemon: tauri::State<'_, Daemon>, req: Request) -> Result<Response, String> {
+async fn request(daemon: tauri::State<'_, Daemon>, req: Request) -> Result<Response, Text> {
     let mut slot = daemon.client.lock().await;
     if slot.is_none() || matches!(req, Request::Hello) {
         let (client, hello) = Client::connect(&daemon.socket)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.text())?;
         *slot = Some(client);
         if matches!(req, Request::Hello) {
             return Ok(hello);
@@ -35,8 +59,8 @@ async fn request(daemon: tauri::State<'_, Daemon>, req: Request) -> Result<Respo
         Err(e) => {
             *slot = None;
             Err(match e {
-                Error::Io(_) => "connexion au démon perdue".into(),
-                e => e.to_string(),
+                Error::Io(_) => connection_lost(),
+                e => e.text(),
             })
         }
     }
@@ -51,7 +75,14 @@ fn main() {
             socket,
             client: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![request])
+        .invoke_handler(tauri::generate_handler![lang, request])
+        .setup(|app| {
+            use tauri::Manager;
+            for w in app.webview_windows().values() {
+                let _ = w.set_title(&window_title().to_string());
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("lancement de l'interface");
 }

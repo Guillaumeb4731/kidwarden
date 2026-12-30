@@ -1,369 +1,610 @@
 //! Catalogue des catégories de filtrage connues, avec leur description.
 //!
-//! Repris de l'aide de l'ancienne interface (anglais) et de sa traduction française.
+//! Repris de l'aide de l'ancienne interface de CTparental, et traduit.
 
-/// (nom, description anglaise, description française, liste blanche)
-pub const CATALOG: &[(&str, &str, &str, bool)] = &[
-    (
+use crate::i18n::Text;
+
+/// Une catégorie connue.
+#[derive(Debug, Clone, Copy)]
+pub struct Known {
+    pub name: &'static str,
+    /// Liste blanche (sinon liste noire).
+    pub whitelist: bool,
+    pub fr: &'static str,
+    pub en: &'static str,
+    pub es: &'static str,
+    pub it: &'static str,
+}
+
+impl Known {
+    pub fn description(&self) -> Text {
+        Text {
+            fr: self.fr.into(),
+            en: self.en.into(),
+            es: self.es.into(),
+            it: self.it.into(),
+        }
+    }
+}
+
+/// Catégorie connue de ce nom.
+pub fn find(name: &str) -> Option<&'static Known> {
+    CATALOG.iter().find(|k| k.name == name)
+}
+
+const fn k(
+    name: &'static str,
+    whitelist: bool,
+    fr: &'static str,
+    en: &'static str,
+    es: &'static str,
+    it: &'static str,
+) -> Known {
+    Known {
+        name,
+        whitelist,
+        fr,
+        en,
+        es,
+        it,
+    }
+}
+
+pub const CATALOG: &[Known] = &[
+    k(
         "adult",
-        "Some adult site from erotic to hard pornography.",
+        false,
         "Sites pour adultes, de l'érotisme à la pornographie dure.",
-        false,
+        "Adult sites, from erotica to hard pornography.",
+        "Sitios para adultos, del erotismo a la pornografía dura.",
+        "Siti per adulti, dall'erotismo alla pornografia estrema.",
     ),
-    (
+    k(
         "agressif",
-        "Sites extremist, racist, anti-Semitic or hate",
+        false,
         "Sites extrémistes, racistes, antisémites ou incitant à la haine",
-        false,
+        "Extremist, racist, antisemitic or hate sites",
+        "Sitios extremistas, racistas, antisemitas o que incitan al odio",
+        "Siti estremisti, razzisti, antisemiti o che incitano all'odio",
     ),
-    (
+    k(
         "audio_video",
-        "Sites for downloading audio and video",
+        false,
         "Sites de téléchargement de fichiers audio et vidéo",
-        false,
+        "Sites for downloading audio and video files",
+        "Sitios de descarga de archivos de audio y vídeo",
+        "Siti per scaricare file audio e video",
     ),
-    (
+    k(
         "blog",
-        "Sites hosting blogs",
+        false,
         "Sites d'hébergement de blogs",
-        false,
+        "Blog hosting sites",
+        "Sitios de alojamiento de blogs",
+        "Siti che ospitano blog",
     ),
-    (
+    k(
         "cleaning",
-        "Sites related to software update or antiviral",
+        false,
         "Sites relatifs à la mise à jour logicielle ou antivirale",
-        false,
+        "Software update and antivirus sites",
+        "Sitios de actualización de software o antivirus",
+        "Siti di aggiornamento software o antivirus",
     ),
-    (
+    k(
         "dangerous_material",
-        "Sites related to the creation of dangerous goods (explosives, poison, etc.)",
+        false,
         "Sites relatifs à la création de produits dangereux (explosifs, poisons, etc.)",
-        false,
+        "Sites about making dangerous goods (explosives, poisons, etc.)",
+        "Sitios sobre la fabricación de productos peligrosos (explosivos, venenos, etc.)",
+        "Siti sulla fabbricazione di prodotti pericolosi (esplosivi, veleni, ecc.)",
     ),
-    (
+    k(
         "download",
-        "Sites which propose to download software",
+        false,
         "Sites qui permettent de télécharger des logiciels",
-        false,
+        "Software download sites",
+        "Sitios de descarga de software",
+        "Siti per scaricare software",
     ),
-    (
+    k(
         "drogue",
-        "Sites related to narcotic",
+        false,
         "Sites relatifs aux produits stupéfiants",
-        false,
+        "Drug-related sites",
+        "Sitios relacionados con estupefacientes",
+        "Siti relativi agli stupefacenti",
     ),
-    (
+    k(
         "financial",
-        "Sites of financial information",
+        false,
         "Sites d'informations financières, bourses, etc.",
-        false,
+        "Financial information sites, stock exchanges, etc.",
+        "Sitios de información financiera, bolsa, etc.",
+        "Siti di informazione finanziaria, borsa, ecc.",
     ),
-    (
+    k(
         "forums",
-        "Sites hosting discussion forums",
+        false,
         "Sites d'hébergement de forums de discussion",
-        false,
+        "Discussion forum hosting sites",
+        "Sitios de alojamiento de foros de discusión",
+        "Siti che ospitano forum di discussione",
     ),
-    (
+    k(
         "gambling",
-        "Online gambling sites (casino, virtual scratching, etc.)",
+        false,
         "Sites de jeux d'argent en ligne (casino, grattage virtuel, etc.)",
-        false,
+        "Online gambling sites (casinos, virtual scratch cards, etc.)",
+        "Sitios de juegos de azar en línea (casinos, rasca y gana virtual, etc.)",
+        "Siti di gioco d'azzardo online (casinò, gratta e vinci virtuali, ecc.)",
     ),
-    (
+    k(
         "hacking",
-        "Hacking sites.",
+        false,
         "Sites de piratage et d'agressions informatiques.",
-        false,
+        "Hacking and computer attack sites.",
+        "Sitios de piratería y ataques informáticos.",
+        "Siti di pirateria e attacchi informatici.",
     ),
-    (
+    k(
         "liste_bu",
-        "A french list for educational sites. VERY locally oriented. May help libraries.",
+        true,
         "Liste de sites éducatifs, très orientée vers l'université de Toulouse. Peut être utile aux bibliothèques.",
-        true,
+        "Educational sites, very much oriented towards the University of Toulouse. May help libraries.",
+        "Sitios educativos, muy orientados a la Universidad de Toulouse. Puede servir a las bibliotecas.",
+        "Siti educativi, molto orientati all'Università di Tolosa. Può essere utile alle biblioteche.",
     ),
-    (
+    k(
         "mobile_phone",
-        "Sites related to GSM mobile (ringtones, logos, etc.)",
+        false,
         "Sites relatifs aux mobiles GSM (sonneries, logos, etc.)",
-        false,
+        "Mobile phone sites (ringtones, logos, etc.)",
+        "Sitios de telefonía móvil (tonos, logotipos, etc.)",
+        "Siti di telefonia mobile (suonerie, loghi, ecc.)",
     ),
-    (
+    k(
         "phishing",
-        "Phishing sites (traps banking, redirect, etc..)",
+        false,
         "Sites d'hameçonnage (pièges bancaires, redirections, etc.)",
-        false,
+        "Phishing sites (banking traps, redirections, etc.)",
+        "Sitios de phishing (trampas bancarias, redirecciones, etc.)",
+        "Siti di phishing (trappole bancarie, reindirizzamenti, ecc.)",
     ),
-    (
+    k(
         "publicite",
-        "Advertising sites",
+        false,
         "Sites ou bannières publicitaires",
-        false,
+        "Advertising sites and banners",
+        "Sitios o banners publicitarios",
+        "Siti o banner pubblicitari",
     ),
-    (
+    k(
         "radio",
-        "Online radio podcast sites",
+        false,
         "Sites de radios en ligne ou de podcast",
-        false,
+        "Online radio and podcast sites",
+        "Sitios de radio en línea o pódcast",
+        "Siti di radio online o podcast",
     ),
-    (
+    k(
         "redirector",
-        "redirects, anonymization or bypass sites",
+        false,
         "Sites de redirection, d'anonymisation ou de contournement",
-        false,
+        "Redirection, anonymization or bypass sites",
+        "Sitios de redirección, anonimización o elusión",
+        "Siti di reindirizzamento, anonimizzazione o aggiramento",
     ),
-    (
+    k(
         "strict_redirector",
-        "Intentionally malformed URL",
+        false,
         "URL intentionnellement mal formées",
-        false,
+        "Intentionally malformed URLs",
+        "URL mal formadas intencionadamente",
+        "URL volutamente malformati",
     ),
-    (
+    k(
         "strong_redirector",
-        "Malformed URL in a 'google' query",
-        "URL mal formées dans une requête « google »",
         false,
+        "URL mal formées dans une requête « google »",
+        "Malformed URLs in a “google” query",
+        "URL mal formadas en una búsqueda «google»",
+        "URL malformati in una ricerca «google»",
     ),
-    (
+    k(
         "tricheur",
-        "Sites related to cheating (tests, examinations, etc.)",
+        false,
         "Sites relatifs aux tricheries (examens, concours, etc.)",
-        false,
+        "Cheating sites (tests, exams, etc.)",
+        "Sitios para hacer trampas (exámenes, oposiciones, etc.)",
+        "Siti per imbrogliare (esami, concorsi, ecc.)",
     ),
-    (
+    k(
         "warez",
-        "Sites related to cracked softwares",
+        false,
         "Sites relatifs aux logiciels piratés (crackés), aux générateurs de clés, etc.",
-        false,
+        "Cracked software, key generators, etc.",
+        "Software pirateado (crackeado), generadores de claves, etc.",
+        "Software piratato (crackato), generatori di chiavi, ecc.",
     ),
-    (
+    k(
         "webmail",
-        "Web sites for e-mail consultation",
+        false,
         "Sites web permettant de consulter son courrier électronique",
-        false,
+        "Web sites for reading e-mail",
+        "Sitios web para consultar el correo electrónico",
+        "Siti web per consultare la posta elettronica",
     ),
-    (
+    k(
         "games",
-        "Online games sites",
+        false,
         "Sites de jeux en ligne",
-        false,
+        "Online games sites",
+        "Sitios de juegos en línea",
+        "Siti di giochi online",
     ),
-    (
+    k(
         "educational_games",
-        "educational games sites (flash and online games )",
+        false,
         "Sites de jeux éducatifs",
-        false,
+        "Educational games sites",
+        "Sitios de juegos educativos",
+        "Siti di giochi educativi",
     ),
-    (
+    k(
         "mixed_adult",
-        "Adult sites (shock, gore, war, etc.).",
+        false,
         "Sites pour adultes (images choc, gore, guerre, etc.)",
-        false,
+        "Adult sites (shock images, gore, war, etc.)",
+        "Sitios para adultos (imágenes impactantes, gore, guerra, etc.)",
+        "Siti per adulti (immagini scioccanti, gore, guerra, ecc.)",
     ),
-    (
+    k(
         "filehosting",
-        "Warehouses of files (video, images, sound, software, etc.)",
+        false,
         "Hébergement de fichiers (vidéo, images, son, logiciels, etc.)",
-        false,
+        "File hosting (video, images, sound, software, etc.)",
+        "Alojamiento de archivos (vídeo, imágenes, sonido, software, etc.)",
+        "Hosting di file (video, immagini, audio, software, ecc.)",
     ),
-    (
+    k(
         "reaffected",
-        "Sites that have changed ownership (and therefore content)",
+        false,
         "Sites connus ayant changé de propriétaire (et donc de contenu)",
-        false,
+        "Known sites that have changed owner (and therefore content)",
+        "Sitios conocidos que han cambiado de propietario (y por tanto de contenido)",
+        "Siti noti che hanno cambiato proprietario (e quindi contenuto)",
     ),
-    (
+    k(
         "sexual_education",
-        "Sites related to sex education",
+        false,
         "Sites relatifs à l'éducation sexuelle",
-        false,
+        "Sex education sites",
+        "Sitios de educación sexual",
+        "Siti di educazione sessuale",
     ),
-    (
+    k(
         "shopping",
-        "Shopping sites and online shopping",
+        false,
         "Sites de vente et d'achat en ligne",
-        false,
+        "Online shopping sites",
+        "Sitios de compraventa en línea",
+        "Siti di compravendita online",
     ),
-    (
+    k(
         "dating",
-        "Online dating sites",
+        false,
         "Sites de rencontres en ligne",
-        false,
+        "Online dating sites",
+        "Sitios de citas en línea",
+        "Siti di incontri online",
     ),
-    (
+    k(
         "marketingware",
-        "Doubtful commercial sites",
+        false,
         "Sites marchands douteux (X, organes, enfants, etc.)",
-        false,
+        "Dubious commercial sites (X-rated, organs, children, etc.)",
+        "Sitios comerciales dudosos (X, órganos, niños, etc.)",
+        "Siti commerciali dubbi (X, organi, bambini, ecc.)",
     ),
-    (
+    k(
         "astrology",
-        "Sites related to astrology",
+        false,
         "Sites relatifs à l'astrologie",
-        false,
+        "Astrology sites",
+        "Sitios de astrología",
+        "Siti di astrologia",
     ),
-    ("sect", "Sectarian sites", "Sites sectaires", false),
-    (
+    k(
+        "sect",
+        false,
+        "Sites sectaires",
+        "Cult sites",
+        "Sitios de sectas",
+        "Siti di sette",
+    ),
+    k(
         "celebrity",
-        "Sites « people », stars, etc.",
-        "Sites « people », stars, etc.",
         false,
+        "Sites « people », stars, etc.",
+        "Celebrity and gossip sites",
+        "Sitios de famosos y prensa rosa",
+        "Siti di celebrità e gossip",
     ),
-    ("manga", "Manga site", "Sites de mangas", false),
-    ("child", "Sites for children", "Sites pour enfants", false),
-    (
+    k(
+        "manga",
+        false,
+        "Sites de mangas",
+        "Manga sites",
+        "Sitios de manga",
+        "Siti di manga",
+    ),
+    k(
+        "child",
+        false,
+        "Sites pour enfants",
+        "Sites for children",
+        "Sitios para niños",
+        "Siti per bambini",
+    ),
+    k(
         "malware",
-        "Malware sites (viruses, worms, trojans, etc.).",
+        false,
         "Sites de logiciels malveillants (virus, vers, chevaux de Troie, etc.)",
-        false,
+        "Malware sites (viruses, worms, trojans, etc.)",
+        "Sitios de software malicioso (virus, gusanos, troyanos, etc.)",
+        "Siti di malware (virus, worm, trojan, ecc.)",
     ),
-    ("press", "News sites", "Sites de presse", false),
-    (
+    k(
+        "press",
+        false,
+        "Sites de presse",
+        "News sites",
+        "Sitios de prensa",
+        "Siti di informazione",
+    ),
+    k(
         "chat",
-        "Online chat sites",
+        false,
         "Sites de dialogue en ligne",
-        false,
+        "Online chat sites",
+        "Sitios de chat en línea",
+        "Siti di chat online",
     ),
-    (
+    k(
         "remote_control",
-        "Sites for making remote control",
+        false,
         "Sites permettant la prise de contrôle à distance",
-        false,
+        "Remote control sites",
+        "Sitios de control remoto",
+        "Siti di controllo remoto",
     ),
-    (
+    k(
         "social_networks",
-        "Social networks sites",
+        false,
         "Sites de réseaux sociaux",
-        false,
+        "Social network sites",
+        "Sitios de redes sociales",
+        "Siti di social network",
     ),
-    (
+    k(
         "jobsearch",
-        "Job search sites",
+        false,
         "Sites de recherche d'emploi",
-        false,
+        "Job search sites",
+        "Sitios de búsqueda de empleo",
+        "Siti di ricerca di lavoro",
     ),
-    ("sport", "Sport sites", "Sites de sport", false),
-    (
+    k(
+        "sport",
+        false,
+        "Sites de sport",
+        "Sports sites",
+        "Sitios de deportes",
+        "Siti di sport",
+    ),
+    k(
         "bank",
-        "Online bank sites",
+        false,
         "Sites de banques en ligne",
-        false,
+        "Online banking sites",
+        "Sitios de banca en línea",
+        "Siti di banche online",
     ),
-    (
+    k(
         "arjel",
-        "Online gambling sites allowed by the french authority 'ARJEL' (Autorité de Régulation des Jeux En Ligne)",
+        false,
         "Sites de paris en ligne agréés par l'ARJEL (Autorité de régulation des jeux en ligne)",
-        false,
+        "Online betting sites licensed by the French authority ARJEL",
+        "Sitios de apuestas en línea autorizados por la autoridad francesa ARJEL",
+        "Siti di scommesse online autorizzati dall'autorità francese ARJEL",
     ),
-    ("cooking", "Sites for cooking", "Sites de cuisine", false),
-    ("lingerie", "Sites for lingerie", "Sites de lingerie", false),
-    (
+    k(
+        "cooking",
+        false,
+        "Sites de cuisine",
+        "Cooking sites",
+        "Sitios de cocina",
+        "Siti di cucina",
+    ),
+    k(
+        "lingerie",
+        false,
+        "Sites de lingerie",
+        "Lingerie sites",
+        "Sitios de lencería",
+        "Siti di lingerie",
+    ),
+    k(
         "translation",
-        "Sites for translation",
+        false,
         "Sites de traduction",
-        false,
+        "Translation sites",
+        "Sitios de traducción",
+        "Siti di traduzione",
     ),
-    (
+    k(
         "bitcoin",
-        "Sites for bitcoin mining",
+        false,
         "Sites de bitcoin",
-        false,
+        "Bitcoin sites",
+        "Sitios de bitcoin",
+        "Siti di bitcoin",
     ),
-    (
+    k(
         "dialer",
-        "Sites for dialer",
+        false,
         "Sites de numéroteurs (dialers)",
-        false,
+        "Dialer sites",
+        "Sitios de marcadores (dialers)",
+        "Siti di dialer",
     ),
-    (
+    k(
         "ddos",
-        "distributed denial of service attack sites",
+        false,
         "Sites d'attaque par déni de service",
-        false,
+        "Denial-of-service attack sites",
+        "Sitios de ataques de denegación de servicio",
+        "Siti di attacchi denial of service",
     ),
-    ("update", "Sites of update", "Sites de mise à jour", false),
-    (
+    k(
+        "update",
+        false,
+        "Sites de mise à jour",
+        "Update sites",
+        "Sitios de actualización",
+        "Siti di aggiornamento",
+    ),
+    k(
         "associations_religieuses",
-        "Sites of Religious Associations",
+        false,
         "Sites d'associations religieuses",
-        false,
+        "Religious organization sites",
+        "Sitios de asociaciones religiosas",
+        "Siti di associazioni religiose",
     ),
-    (
+    k(
         "shortener",
-        "URLs shortening sites",
+        false,
         "Sites de raccourcissement d'URL",
-        false,
+        "URL shortening sites",
+        "Sitios de acortamiento de URL",
+        "Siti per accorciare gli URL",
     ),
-    (
+    k(
         "wctparental",
-        "Domains the system needs (connectivity checks, updates), allowed in whitelist mode.",
-        "Domaines dont le système a besoin (détection de connexion, mises à jour), permis en mode liste blanche.",
         true,
+        "Domaines dont le système a besoin (détection de connexion, mises à jour), permis en mode liste blanche.",
+        "Domains the system needs (connectivity checks, updates), allowed in whitelist mode.",
+        "Dominios que necesita el sistema (detección de conexión, actualizaciones), permitidos en modo lista blanca.",
+        "Domini necessari al sistema (verifica della connessione, aggiornamenti), consentiti in modalità lista bianca.",
     ),
-    (
+    k(
         "ctparental",
-        "Site related to as pop up advertising or pornography not present in the Toulouse blacklist.",
+        false,
         "Sites de fenêtres publicitaires (pop-up) ou pornographiques absents de la liste noire de Toulouse.",
-        false,
+        "Pop-up advertising or pornography sites missing from the Toulouse blacklist.",
+        "Sitios de ventanas publicitarias (pop-up) o pornográficos ausentes de la lista negra de Toulouse.",
+        "Siti di finestre pubblicitarie (pop-up) o pornografici assenti dalla lista nera di Tolosa.",
     ),
-    (
+    k(
         "adultsearchengine",
-        "Search engine whose Safesearch function does not exist or is not yet supported by CTparental.",
+        false,
         "Moteurs de recherche dont la fonction SafeSearch n'existe pas ou n'est pas encore prise en charge par CTparental.",
-        false,
+        "Search engines whose SafeSearch feature does not exist or is not yet supported.",
+        "Buscadores cuya función SafeSearch no existe o aún no es compatible.",
+        "Motori di ricerca la cui funzione SafeSearch non esiste o non è ancora supportata.",
     ),
-    (
+    k(
         "cryptojacking",
-        "Cryptojacking is defined as the secret use of your computing device to mine cryptocurrency.",
+        false,
         "Le cryptojacking est l'utilisation secrète de votre appareil pour miner de la cryptomonnaie.",
-        false,
+        "Cryptojacking is the secret use of your device to mine cryptocurrency.",
+        "El cryptojacking es el uso secreto de tu dispositivo para minar criptomonedas.",
+        "Il cryptojacking è l'uso segreto del tuo dispositivo per minare criptovalute.",
     ),
-    (
+    k(
         "tor_nodes",
-        "IP addresses of the Tor relays in service, allowing to bypass parental control. Updated with the blacklist from the Tor Project directory (Onionoo).",
+        false,
         "Adresses IP des relais Tor en service, qui permettent de contourner le contrôle parental. Mises à jour avec la liste noire, depuis l'annuaire du projet Tor (Onionoo).",
-        false,
+        "IP addresses of the running Tor relays, which allow bypassing parental control. Updated with the blacklist from the Tor Project directory (Onionoo).",
+        "Direcciones IP de los relés Tor en servicio, que permiten eludir el control parental. Se actualizan con la lista negra desde el directorio del proyecto Tor (Onionoo).",
+        "Indirizzi IP dei relay Tor in servizio, che permettono di aggirare il controllo parentale. Aggiornati con la lista nera dall'elenco del progetto Tor (Onionoo).",
     ),
-    (
+    k(
         "ct_doh_dot_doq",
-        "Names and IP addresses of encrypted DNS servers (DoH, DoT, DoQ), allowing to bypass parental control. Updated with the blacklist from https://github.com/dibdot/DoH-IP-blocklists",
+        false,
         "Noms et adresses IP des serveurs DNS chiffrés (DoH, DoT, DoQ), qui permettent de contourner le contrôle parental. Mis à jour avec la liste noire, depuis https://github.com/dibdot/DoH-IP-blocklists",
-        false,
+        "Names and IP addresses of encrypted DNS servers (DoH, DoT, DoQ), which allow bypassing parental control. Updated with the blacklist from https://github.com/dibdot/DoH-IP-blocklists",
+        "Nombres y direcciones IP de servidores DNS cifrados (DoH, DoT, DoQ), que permiten eludir el control parental. Se actualizan con la lista negra desde https://github.com/dibdot/DoH-IP-blocklists",
+        "Nomi e indirizzi IP dei server DNS cifrati (DoH, DoT, DoQ), che permettono di aggirare il controllo parentale. Aggiornati con la lista nera da https://github.com/dibdot/DoH-IP-blocklists",
     ),
-    (
+    k(
         "doh",
-        "DNS over HTTPS (DoH), allowing to bypass parental control.",
+        false,
         "Serveurs DNS sur HTTPS (DoH), qui permettent de contourner le contrôle parental.",
-        false,
+        "DNS over HTTPS (DoH) servers, which allow bypassing parental control.",
+        "Servidores DNS sobre HTTPS (DoH), que permiten eludir el control parental.",
+        "Server DNS su HTTPS (DoH), che permettono di aggirare il controllo parentale.",
     ),
-    (
+    k(
         "stalkerware",
-        "Site distributing spy tools.",
+        false,
         "Sites distribuant des outils d'espionnage.",
-        false,
+        "Sites distributing spying tools.",
+        "Sitios que distribuyen herramientas de espionaje.",
+        "Siti che distribuiscono strumenti di spionaggio.",
     ),
-    (
+    k(
         "vpn",
-        "VPN site, allowing to bypass parental control.",
+        false,
         "Sites de VPN, qui permettent de contourner le contrôle parental.",
-        false,
+        "VPN sites, which allow bypassing parental control.",
+        "Sitios de VPN, que permiten eludir el control parental.",
+        "Siti di VPN, che permettono di aggirare il controllo parentale.",
     ),
-    (
+    k(
         "steven_black",
-        "URL of adware and malware provide by https://github.com/StevenBlack/hosts",
+        false,
         "Adresses de publiciels et de logiciels malveillants fournies par https://github.com/StevenBlack/hosts",
-        false,
+        "Adware and malware addresses provided by https://github.com/StevenBlack/hosts",
+        "Direcciones de adware y malware proporcionadas por https://github.com/StevenBlack/hosts",
+        "Indirizzi di adware e malware forniti da https://github.com/StevenBlack/hosts",
     ),
-    (
+    k(
         "steven_black_ip",
-        "IP of adware and malware inferred from URLs provided by https://github.com/StevenBlack/hosts",
+        false,
         "Adresses IP de publiciels et de logiciels malveillants déduites des adresses fournies par https://github.com/StevenBlack/hosts",
-        false,
+        "IP addresses of adware and malware inferred from the addresses provided by https://github.com/StevenBlack/hosts",
+        "Direcciones IP de adware y malware deducidas de las direcciones proporcionadas por https://github.com/StevenBlack/hosts",
+        "Indirizzi IP di adware e malware dedotti dagli indirizzi forniti da https://github.com/StevenBlack/hosts",
     ),
-    (
+    k(
         "pgl_yoyo_org",
-        "Blocklist for use with hosts files to block ads, trackers, and other nasty things\n\nUpdated with the blacklist from https://pgl.yoyo.org/adservers/",
-        "Liste de blocage de la publicité, du pistage et d'autres nuisances.\n\nMise à jour avec la liste noire depuis https://pgl.yoyo.org/adservers/",
         false,
+        "Liste de blocage de la publicité, du pistage et d'autres nuisances.\n\nMise à jour avec la liste noire depuis https://pgl.yoyo.org/adservers/",
+        "Blocklist of ads, trackers and other nuisances.\n\nUpdated with the blacklist from https://pgl.yoyo.org/adservers/",
+        "Lista de bloqueo de publicidad, rastreadores y otras molestias.\n\nSe actualiza con la lista negra desde https://pgl.yoyo.org/adservers/",
+        "Lista di blocco di pubblicità, tracciamento e altri fastidi.\n\nAggiornata con la lista nera da https://pgl.yoyo.org/adservers/",
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quatre_langues_et_noms_uniques() {
+        let mut names = std::collections::BTreeSet::new();
+        for k in CATALOG {
+            assert!(names.insert(k.name), "{} en double", k.name);
+            for d in [k.fr, k.en, k.es, k.it] {
+                assert!(!d.trim().is_empty(), "{} : description vide", k.name);
+            }
+        }
+        assert_eq!(
+            find("adult").unwrap().description().es.split(' ').next(),
+            Some("Sitios")
+        );
+    }
+}

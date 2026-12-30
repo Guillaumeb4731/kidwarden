@@ -1,6 +1,8 @@
 // Lecture des champs saisis. Chaque fonction reçoit le texte et renvoie
 // { value } s'il est correct, ou { error } avec un message. Le démon revérifie tout.
 
+import { m } from "./i18n.ts";
+
 /// Soit une valeur, soit une erreur, jamais les deux.
 export type Parsed<T> = { value: T; error?: undefined } | { error: string };
 export type Parser<T> = (text: string) => Parsed<T>;
@@ -13,7 +15,7 @@ export const integer = (min: number, max: number): Parser<number> => (text) => {
   const n = Number(text);
   return text.trim() !== "" && Number.isInteger(n) && n >= min && n <= max
     ? { value: n }
-    : { error: `Nombre entier de ${min} à ${max}` };
+    : { error: m.parse.integer(min, max) };
 };
 
 /// Minutes par jour ; vide = sans limite (undefined).
@@ -28,15 +30,14 @@ export function hours(text: string): Parsed<string[]> {
   };
   return value.length <= 4 && value.every(valid)
     ? { value }
-    : { error: "4 plages au plus, de la forme 08:00-12:00" };
+    : { error: m.parse.ranges };
 }
 
 /// Un domaine par ligne ; triés, sans doublon.
 export function domains(text: string): Parsed<string[]> {
   const lines = text.split(/\s+/).map((l) => l.toLowerCase().replace(/\.$/, "")).filter(Boolean);
   const bad = lines.filter((l) => !DOMAIN_RE.test(l));
-  const s = bad.length > 1 ? "s" : "";
   return bad.length
-    ? { error: `Nom${s} invalide${s} : ${bad.join(", ")}` }
+    ? { error: m.parse.domains(bad) }
     : { value: [...new Set(lines)].sort() };
 }

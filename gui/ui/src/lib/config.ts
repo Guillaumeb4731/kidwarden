@@ -7,14 +7,14 @@ export function emptyUser(): UserConfig {
   return {
     privileged: false,
     time_limits: false,
-    schedule: Object.fromEntries(DAYS.map(([d]) => [d, {}])) as UserConfig["schedule"],
+    schedule: Object.fromEntries(DAYS.map((d) => [d, {}])) as UserConfig["schedule"],
   };
 }
 
 /// Forme unique d'un compte : « pas de clé » et « liste vide » deviennent identiques.
 function normUser(u: UserConfig): UserConfig {
   const { schedule } = emptyUser();
-  for (const [d] of DAYS) {
+  for (const d of DAYS) {
     const day = u.schedule[d];
     const out: DayLimits = {};
     if (day.minutes !== undefined) out.minutes = day.minutes;

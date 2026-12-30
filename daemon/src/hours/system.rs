@@ -1,6 +1,8 @@
 //! Ce que les horaires demandent au système : heure locale, sessions (logind),
 //! connexions web, verrouillage des comptes, notifications.
 
+use crate::texts as t;
+use kidwarden_core::i18n::{Lang, Text};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
@@ -67,13 +69,13 @@ trait LoginUser {
     fn state(&self) -> zbus::Result<String>;
 }
 
-fn err(e: zbus::Error) -> String {
-    format!("logind : {e}")
+fn err(e: zbus::Error) -> Text {
+    Text::ctx("logind", e)
 }
 
 /// Comptes qui ont une session ouverte (état « active » ou « online » ; une
 /// session qui se ferme ou un compte « lingering » sans session ne comptent pas).
-pub async fn logged_in() -> Result<BTreeSet<u32>, String> {
+pub async fn logged_in() -> Result<BTreeSet<u32>, Text> {
     let bus = crate::polkit::bus().await?;
     let m = LoginManagerProxy::new(bus).await.map_err(err)?;
     let mut out = BTreeSet::new();
@@ -93,7 +95,7 @@ pub async fn logged_in() -> Result<BTreeSet<u32>, String> {
 }
 
 /// Ferme toutes les sessions d'un compte et arrête ses processus.
-pub async fn terminate(uid: u32) -> Result<(), String> {
+pub async fn terminate(uid: u32) -> Result<(), Text> {
     let bus = crate::polkit::bus().await?;
     LoginManagerProxy::new(bus)
         .await
@@ -176,9 +178,9 @@ fn find(name: &str) -> Option<String> {
 /// Verrouille (`-L`) ou déverrouille (`-U`) le mot de passe d'un compte. usermod
 /// écrit /etc/shadow, que le démon ne peut pas modifier (ProtectSystem=strict) :
 /// systemd le lance hors du bac à sable, comme service éphémère.
-pub async fn set_locked(name: &str, lock: bool) -> Result<(), String> {
-    let run = find("systemd-run").ok_or("systemd-run introuvable")?;
-    let usermod = find("usermod").ok_or("usermod introuvable")?;
+pub async fn set_locked(name: &str, lock: bool) -> Result<(), Text> {
+    let run = find("systemd-run").ok_or_else(|| t::command_not_found("systemd-run"))?;
+    let usermod = find("usermod").ok_or_else(|| t::command_not_found("usermod"))?;
     let out = tokio::process::Command::new(run)
         .args(["--wait", "--quiet", "--collect", "--service-type=oneshot"])
         .arg(usermod)
@@ -188,22 +190,21 @@ pub async fn set_locked(name: &str, lock: bool) -> Result<(), String> {
         .stdin(Stdio::null())
         .output()
         .await
-        .map_err(|e| format!("systemd-run : {e}"))?;
+        .map_err(|e| Text::ctx("systemd-run", e))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!(
-            "usermod {} {name} : {}",
-            if lock { "-L" } else { "-U" },
-            String::from_utf8_lossy(&out.stderr).trim()
+        Err(Text::ctx(
+            format!("usermod {} {name}", if lock { "-L" } else { "-U" }),
+            String::from_utf8_lossy(&out.stderr).trim(),
         ))
     }
 }
 
 /// Affiche une notification sur le bureau d'un compte : le démon se relance
 /// sous l'identité du compte (`--notify`), qui seul peut joindre son bus D-Bus
-/// de session.
-pub fn notify(uid: u32, gid: u32, summary: &str, body: &str) {
+/// de session. Le texte part dans toutes les langues : le compte y prend la sienne.
+pub fn notify(uid: u32, gid: u32, summary: &str, body: &Text) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
@@ -214,8 +215,10 @@ pub fn notify(uid: u32, gid: u32, summary: &str, body: &str) {
     let child = tokio::process::Command::new(exe)
         .arg("--notify")
         .arg(summary)
-        .arg(body)
+        .arg(serde_json::to_string(body).expect("texte sérialisable"))
         .env_clear()
+        // langue du système, si la session n'en indique pas
+        .env("LANG", kidwarden_core::i18n::lang().code())
         .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={bus}"))
         .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
         .uid(uid)
@@ -256,14 +259,43 @@ trait Notifications {
     ) -> zbus::Result<u32>;
 }
 
-/// `kidwardend --notify RÉSUMÉ TEXTE`, lancé par `notify` sous l'identité du compte.
-pub async fn notify_child(summary: &str, body: &str) -> Result<(), String> {
+#[zbus::proxy(
+    interface = "org.freedesktop.systemd1.Manager",
+    default_service = "org.freedesktop.systemd1",
+    default_path = "/org/freedesktop/systemd1"
+)]
+trait UserManager {
+    #[zbus(property)]
+    fn environment(&self) -> zbus::Result<Vec<String>>;
+}
+
+/// Langue de la session : environnement du gestionnaire systemd du compte, où
+/// le bureau importe LANG.
+async fn session_lang(bus: &zbus::Connection) -> Option<Lang> {
+    let env = UserManagerProxy::new(bus)
+        .await
+        .ok()?
+        .environment()
+        .await
+        .ok()?;
+    Lang::from_vars(|k| {
+        env.iter()
+            .find_map(|e| e.strip_prefix(k)?.strip_prefix('='))
+            .map(str::to_owned)
+    })
+}
+
+/// `kidwardend --notify RÉSUMÉ TEXTE`, lancé par `notify` sous l'identité du
+/// compte ; TEXTE est un [`Text`] en JSON.
+pub async fn notify_child(summary: &str, body: &str) -> Result<(), Text> {
+    let body: Text = serde_json::from_str(body).map_err(|_| t::notify_bad_text())?;
     let bus = zbus::Connection::session()
         .await
-        .map_err(|e| format!("bus de session : {e}"))?;
+        .map_err(|e| t::session_bus(&e.to_string()))?;
+    let lang = session_lang(&bus).await.unwrap_or_else(Lang::from_env);
     let n = NotificationsProxy::new(&bus)
         .await
-        .map_err(|e| format!("notifications : {e}"))?;
+        .map_err(|e| t::notifications(&e.to_string()))?;
     let mut hints = BTreeMap::new();
     // urgence critique : reste affichée
     hints.insert("urgency", zbus::zvariant::Value::U8(2));
@@ -272,14 +304,14 @@ pub async fn notify_child(summary: &str, body: &str) -> Result<(), String> {
         0,
         "dialog-warning",
         summary,
-        body,
+        body.get(lang),
         &[],
         hints,
         -1,
     )
     .await
     .map(drop)
-    .map_err(|e| format!("notifications : {e}"))
+    .map_err(|e| t::notifications(&e.to_string()))
 }
 
 #[cfg(test)]
