@@ -480,7 +480,9 @@ activé, aux comptes qui ont `time_limits = true`. Chaque minute :
 - **Temps de navigation épuisé** : le pare-feu coupe tout le réseau de ce compte,
   sauf la boucle locale.
 - **Avertissements** : notification sur le bureau à 10, 5, 2 et 1 minute de la
-  fermeture, et à 10, 5 et 1 minute de la fin du temps de navigation. Le démon se
+  fermeture, et à 10, 5 et 1 minute de la fin du temps de navigation. Chaque
+  avertissement remplace le précédent, que GNOME garderait à l'écran devant les
+  suivants ; deux avertissements de la même minute forment un seul message. Le démon se
   relance sous l'identité du compte (`kidwardend --notify`) pour joindre son bus
   D-Bus de session : `notify-send` n'est plus nécessaire.
 - **Plages** : la fin est exclue, la session est fermée à l'heure de fin. `23:59` va
@@ -520,6 +522,9 @@ Fait :
   - horaires vérifiés sur Fedora avec une vraie session : décompte, navigation
     coupée au bout du temps web, compte verrouillé et session fermée à la fin de la
     plage, déverrouillage quand les horaires changent.
+  - avertissements des horaires vus dans une session GNOME, sur Fedora 45 et Ubuntu
+    26.04 : chacun remplace le précédent, deux de la même minute sont réunis, et un
+    avertissement fermé n'empêche pas le suivant.
   - navigateurs vérifiés sur Fedora 45 (Firefox 162, Chromium 159) : politiques
     chargées (`about:policies`, `chrome://policy`), autorité approuvée par les deux
     navigateurs et par OpenSSL, certificat hors de la contrainte de noms refusé,

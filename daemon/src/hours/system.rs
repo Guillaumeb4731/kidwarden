@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use zbus::zvariant::OwnedObjectPath;
 
@@ -201,10 +202,16 @@ pub async fn set_locked(name: &str, lock: bool) -> Result<(), Text> {
     }
 }
 
+/// Dernière notification de chaque compte (uid), donnée par son bureau.
+pub type Shown = Arc<Mutex<BTreeMap<u32, u32>>>;
+
 /// Affiche une notification sur le bureau d'un compte : le démon se relance
 /// sous l'identité du compte (`--notify`), qui seul peut joindre son bus D-Bus
 /// de session. Le texte part dans toutes les langues : le compte y prend la sienne.
-pub fn notify(uid: u32, gid: u32, summary: &str, body: &Text) {
+///
+/// Elle remplace la précédente du compte (`shown`) : GNOME garde une notification
+/// critique à l'écran, et cacherait les suivantes derrière elle.
+pub fn notify(uid: u32, gid: u32, summary: &str, body: &Text, shown: &Shown) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
@@ -212,10 +219,12 @@ pub fn notify(uid: u32, gid: u32, summary: &str, body: &Text) {
     if !Path::new(&bus).exists() {
         return;
     }
+    let replaces = lock(shown).get(&uid).copied().unwrap_or(0);
     let child = tokio::process::Command::new(exe)
         .arg("--notify")
         .arg(summary)
         .arg(serde_json::to_string(body).expect("texte sérialisable"))
+        .arg(replaces.to_string())
         .env_clear()
         // langue du système, si la session n'en indique pas
         .env("LANG", kidwarden_core::i18n::lang().code())
@@ -224,19 +233,31 @@ pub fn notify(uid: u32, gid: u32, summary: &str, body: &Text) {
         .uid(uid)
         .gid(gid)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .kill_on_drop(true)
         .spawn();
-    if let Ok(mut child) = child {
+    if let Ok(child) = child {
+        let shown = shown.clone();
         tokio::spawn(async move {
-            if tokio::time::timeout(Duration::from_secs(10), child.wait())
-                .await
-                .is_err()
-            {
-                let _ = child.kill().await;
+            // délai dépassé : le processus est arrêté (kill_on_drop)
+            let out = tokio::time::timeout(Duration::from_secs(10), child.wait_with_output()).await;
+            if let Ok(Ok(out)) = out {
+                if let Ok(id) = String::from_utf8_lossy(&out.stdout).trim().parse() {
+                    lock(&shown).insert(uid, id);
+                }
             }
         });
     }
+}
+
+/// Oublie les notifications des comptes sans session : leurs numéros ne valent
+/// plus rien sur le bureau de la session suivante.
+pub fn forget_notifications(shown: &Shown, sessions: &BTreeSet<u32>) {
+    lock(shown).retain(|uid, _| sessions.contains(uid));
+}
+
+fn lock(shown: &Shown) -> std::sync::MutexGuard<'_, BTreeMap<u32, u32>> {
+    shown.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[zbus::proxy(
@@ -285,9 +306,10 @@ async fn session_lang(bus: &zbus::Connection) -> Option<Lang> {
     })
 }
 
-/// `kidwardend --notify RÉSUMÉ TEXTE`, lancé par `notify` sous l'identité du
-/// compte ; TEXTE est un [`Text`] en JSON.
-pub async fn notify_child(summary: &str, body: &str) -> Result<(), Text> {
+/// `kidwardend --notify RÉSUMÉ TEXTE NUMÉRO`, lancé par `notify` sous l'identité
+/// du compte ; TEXTE est un [`Text`] en JSON, NUMÉRO la notification à remplacer
+/// (0 : aucune). Rend le numéro de la notification affichée.
+pub async fn notify_child(summary: &str, body: &str, replaces: &str) -> Result<u32, Text> {
     let body: Text = serde_json::from_str(body).map_err(|_| t::notify_bad_text())?;
     let bus = zbus::Connection::session()
         .await
@@ -301,7 +323,7 @@ pub async fn notify_child(summary: &str, body: &str) -> Result<(), Text> {
     hints.insert("urgency", zbus::zvariant::Value::U8(2));
     n.notify(
         "KidWarden",
-        0,
+        replaces.parse().unwrap_or(0),
         "dialog-warning",
         summary,
         body.get(lang),
@@ -310,7 +332,6 @@ pub async fn notify_child(summary: &str, body: &str) -> Result<(), Text> {
         -1,
     )
     .await
-    .map(drop)
     .map_err(|e| t::notifications(&e.to_string()))
 }
 
@@ -363,6 +384,14 @@ mod tests {
             administrators(group, passwd),
             BTreeSet::from(["admin2".to_owned(), "parent".to_owned()])
         );
+    }
+
+    #[test]
+    fn notifications_oubliees() {
+        let shown = Shown::default();
+        lock(&shown).extend([(1001, 7), (1002, 9)]);
+        forget_notifications(&shown, &BTreeSet::from([1002]));
+        assert_eq!(*lock(&shown), BTreeMap::from([(1002, 9)]));
     }
 
     #[test]
