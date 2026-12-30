@@ -19,3 +19,8 @@ kidwarden-client.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tokio = { workspace = true, features = ["sync"] }
+
+[features]
+# pages servies depuis le binaire (mode production) ; le CLI Tauri l'active de
+# lui-même, packaging/inside.sh aussi
+custom-protocol = ["tauri/custom-protocol"]

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    systemctl daemon-reload || true
+    # retrait de « resolve » de /etc/nsswitch.conf
+    kidwardend --setup || true
+    if [ -z "$2" ]; then
+        systemctl enable --now kidwardend.service || true
+    else
+        systemctl try-restart kidwardend.service || true
+    fi
+fi
+exit 0

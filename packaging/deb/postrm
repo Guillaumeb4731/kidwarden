@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove)
+        systemctl daemon-reload || true
+        ;;
+    purge)
+        rm -rf /etc/kidwarden /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt
+        systemctl daemon-reload || true
+        ;;
+esac
+exit 0

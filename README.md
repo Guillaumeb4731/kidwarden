@@ -1,10 +1,10 @@
 # KidWarden en Rust : démon, commande et interface Tauri
 
 Ce dépôt remplace à terme les scripts shell de CTparental. Il est en cours de
-développement et n'est pas encore empaqueté. Il télécharge les listes, fait tourner
-le résolveur filtrant, tient le pare-feu, applique les horaires et pose les
-politiques des navigateurs et la recherche sécurisée. Restent la reprise de
-CTparental et les paquets.
+développement. Il télécharge les listes, fait tourner le résolveur filtrant, tient
+le pare-feu, applique les horaires et pose les politiques des navigateurs et la
+recherche sécurisée. Il s'installe par les paquets `kidwarden` et `kidwarden-gui`
+(deb, rpm, Arch). Restent les traductions.
 
 ## Architecture
 
@@ -181,6 +181,35 @@ cargo run -p kidwardenctl -- --socket /tmp/kw/kidwardend.sock status
 KIDWARDEN_SOCKET=/tmp/kw/kidwardend.sock cargo run -p kidwarden-gui
 ```
 
+## Paquets
+
+`packaging/build.sh` fait les paquets dans `packaging/out` : il compile les pages de
+l'interface (npm), puis les binaires, les `.deb` et les `.rpm` dans un conteneur
+Docker Debian 12 (`packaging/Dockerfile`, glibc 2.36 : les binaires tournent sur
+toute distribution récente), et enfin les paquets Arch avec `makepkg` si la machine
+en a un.
+
+| Paquet | Contenu |
+|---|---|
+| `kidwarden` | `kidwardend`, `kidwardenctl`, services systemd, action polkit |
+| `kidwarden-gui` | interface Tauri, lanceur et icônes ; demande `kidwarden` de même version |
+
+À l'installation, le paquet `kidwarden` :
+
+- appelle `kidwardend --setup`, qui retire `resolve` de la ligne `hosts:` de
+  `/etc/nsswitch.conf` (la ligne d'origine est gardée dans
+  `/var/lib/kidwarden/setup.json`) ;
+- active et démarre `kidwardend.service` (une mise à jour le redémarre seulement).
+
+À la désinstallation, il arrête le service et appelle `kidwardend --uninstall`, qui
+déverrouille les comptes verrouillés par les horaires, supprime la table nftables,
+arrête le résolveur, retire les politiques des navigateurs et l'autorité de
+certification, et remet la ligne `hosts:` d'origine. `/var/lib/kidwarden` est
+supprimé (à la purge pour le deb) ; `/etc/kidwarden` est gardé, sauf purge du deb.
+
+Les paquets ne touchent pas à CTparental : le désinstaller avant d'installer
+KidWarden, les deux se disputent l'adresse du résolveur.
+
 ## Installer à la main (machine de test)
 
 ```sh
@@ -297,8 +326,8 @@ quand le filtrage est désactivé.
 - **Contournement par nss-resolve** : sur Fedora et Ubuntu, la ligne `hosts:` de
   `/etc/nsswitch.conf` contient souvent `resolve`. Les programmes résolvent alors les
   noms par systemd-resolved, en D-Bus, sans passer par le port 53. L'installation de
-  CTparental retirait ce mot. Ce sera fait à l'empaquetage ; en attendant, le démon
-  le signale dans `kidwardenctl status` et dans l'interface.
+  CTparental retirait ce mot. Les paquets le retirent (`kidwardend --setup`) ; à
+  défaut, le démon le signale dans `kidwardenctl status` et dans l'interface.
 - **Reste du shell non repris** :
   - le pare-feu complet `IPRULES` (tout fermé sauf quelques ports) ;
   - `WHITEIPONLY` (en liste blanche, seules les adresses des catégories permises) ;
@@ -454,10 +483,13 @@ Fait :
     snaps de Firefox (154) et de Chromium (159) : politiques chargées, autorité
     approuvée, redirections suivies, retrait propre (`update-ca-certificates
     --fresh`).
+  - paquets vérifiés sur Fedora 45 (rpm) et Ubuntu 26.04 (deb), sur des machines
+    neuves : service démarré, `resolve` retiré, listes, résolveur et pare-feu en
+    place ; mise à jour, puis désinstallation (et purge) qui remettent
+    `nsswitch.conf` et retirent politiques, autorité et table nftables. Paquets
+    Arch installés et retirés dans un conteneur.
+- paquets `kidwarden` et `kidwarden-gui` : deb, rpm, Arch.
 
 À faire, en portant les scripts de CTparental une fonction après l'autre :
 
-1. **Migration** : reprise de `/etc/CTparental` et paquets `kidwarden` (deb, rpm, Arch),
-   dont le retrait de `resolve` de `/etc/nsswitch.conf` et l'appel de
-   `kidwardend --remove-browsers` à la désinstallation.
-2. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.
+1. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.
