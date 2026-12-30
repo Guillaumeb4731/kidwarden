@@ -450,6 +450,10 @@ Fait :
   - recherche sécurisée vérifiée sur Fedora 45 avec un compte filtré : Firefox et
     Chromium arrivent sur `safe.search.brave.com` et `www.qwantjunior.com` sans
     alerte de certificat ; root garde les vrais moteurs.
+  - navigateurs et recherche sécurisée vérifiés aussi sur Ubuntu 26.04, avec les
+    snaps de Firefox (154) et de Chromium (159) : politiques chargées, autorité
+    approuvée, redirections suivies, retrait propre (`update-ca-certificates
+    --fresh`).
 
 À faire, en portant les scripts de CTparental une fonction après l'autre :
 
