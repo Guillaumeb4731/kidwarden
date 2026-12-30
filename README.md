@@ -137,7 +137,6 @@ Le démon, `kidwardenctl` et les tests ne demandent qu'un compilateur C (pour
 `ring`, la cryptographie TLS) :
 
 ```sh
-cd rust
 cargo test
 cargo build --release -p kidwardend -p kidwardenctl
 ```
@@ -356,7 +355,6 @@ quand le filtrage est désactivé.
   - `WHITEIPONLY` (en liste blanche, seules les adresses des catégories permises) ;
   - le fichier d'adresses bloquées pour tous les comptes ;
   - les journaux nftables par rsyslog.
-  Les règles des horaires viendront avec leur portage.
 
 ## Navigateurs
 
