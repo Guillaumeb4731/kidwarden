@@ -23,14 +23,14 @@ const MAX_UNPACKED: u64 = 4 << 30;
 /// Version du format des listes : la changer force une reconstruction.
 const FORMAT: &str = "kidwarden-lists-2";
 
-/// Catégories livrées avec KidWarden (dossier src/share/blacklists du dépôt).
+/// Catégories livrées avec KidWarden (dossier daemon/builtin, repris de src/share/blacklists de CTparental).
 pub const BUILTIN: &[(&str, bool, &str)] = &[
     (
         "adultsearchengine",
         false,
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../src/share/blacklists/adultsearchengine/domains"
+            "/builtin/adultsearchengine/domains"
         )),
     ),
     (
@@ -38,7 +38,7 @@ pub const BUILTIN: &[(&str, bool, &str)] = &[
         false,
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../src/share/blacklists/ctparental/domains"
+            "/builtin/ctparental/domains"
         )),
     ),
     (
@@ -46,7 +46,7 @@ pub const BUILTIN: &[(&str, bool, &str)] = &[
         true,
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../src/share/blacklists/wctparental/domains"
+            "/builtin/wctparental/domains"
         )),
     ),
 ];

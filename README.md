@@ -123,7 +123,7 @@ Toulouse. glibc suit aussi la configuration de la machine (nsswitch,
 systemd-resolved, /etc/hosts).
 
 ```sh
-docker run --rm -v "$PWD/..":/repo -w /repo/rust rust:1-bookworm \
+docker run --rm -v "$PWD":/repo -w /repo rust:1-bookworm \
   cargo build --release -p kidwardend -p kidwardenctl
 ```
 
@@ -145,11 +145,10 @@ modification dans `gui/ui/src`, relancer `npm run build` puis `cargo`.
 
 `cargo build` sans `-p` ne compile pas l'interface (elle est hors de
 `default-members`). Sans WebKitGTK sur le poste, on peut la compiler dans un
-conteneur Arch. Il faut monter le dépôt entier : le démon intègre des listes de
-`src/share/blacklists`.
+conteneur Arch.
 
 ```sh
-docker run --rm -v "$PWD/..":/repo -w /repo/rust archlinux:latest sh -c \
+docker run --rm -v "$PWD":/repo -w /repo archlinux:latest sh -c \
   'pacman -Syu --noconfirm --needed webkit2gtk-4.1 rust base-devel nodejs npm && (cd gui/ui && npm ci && npm run build) && cargo build -p kidwarden-gui'
 ```
 
