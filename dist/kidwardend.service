@@ -1,6 +1,6 @@
 [Unit]
 Description=KidWarden, démon de contrôle parental
-Documentation=https://github.com/Guillaumeb4731/KidWarden
+Documentation=https://github.com/Guillaumeb4731/kidwarden
 
 [Service]
 ExecStart=/usr/bin/kidwardend

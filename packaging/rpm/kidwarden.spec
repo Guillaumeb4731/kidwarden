@@ -6,7 +6,7 @@ Version:        %{kw_version}
 Release:        1
 Summary:        Contrôle parental : filtrage DNS, pare-feu, horaires
 License:        GPL-3.0-or-later
-URL:            https://github.com/Guillaumeb4731/kidwarden_rust
+URL:            https://github.com/Guillaumeb4731/kidwarden
 ExclusiveArch:  x86_64
 
 Requires:       systemd

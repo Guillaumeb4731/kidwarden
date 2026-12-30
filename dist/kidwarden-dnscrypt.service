@@ -1,6 +1,6 @@
 [Unit]
 Description=KidWarden, résolveur DNS filtrant (dnscrypt-proxy)
-Documentation=https://github.com/Guillaumeb4731/KidWarden
+Documentation=https://github.com/Guillaumeb4731/kidwarden
 After=network.target
 Before=nss-lookup.target
 # Pas de section [Install] : kidwardend démarre, redémarre et arrête ce service

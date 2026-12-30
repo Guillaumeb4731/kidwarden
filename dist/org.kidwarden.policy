@@ -3,7 +3,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <vendor>KidWarden</vendor>
-  <vendor_url>https://github.com/Guillaumeb4731/KidWarden</vendor_url>
+  <vendor_url>https://github.com/Guillaumeb4731/kidwarden</vendor_url>
   <icon_name>kidwarden</icon_name>
 
   <!-- Demandée par kidwardend avant de montrer ou modifier la configuration.

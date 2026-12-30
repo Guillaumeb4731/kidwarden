@@ -6,7 +6,7 @@ pkgver=${KW_VERSION:-0.1.0}
 pkgrel=1
 pkgdesc="Contrôle parental : filtrage DNS, pare-feu, horaires"
 arch=(x86_64)
-url="https://github.com/Guillaumeb4731/kidwarden_rust"
+url="https://github.com/Guillaumeb4731/kidwarden"
 license=(GPL-3.0-or-later)
 options=(!strip !debug)
 

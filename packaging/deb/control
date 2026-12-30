@@ -4,7 +4,7 @@ Architecture: amd64
 Maintainer: Guillaume B <366179510+Guillaumeb4731@users.noreply.github.com>
 Section: admin
 Priority: optional
-Homepage: https://github.com/Guillaumeb4731/kidwarden_rust
+Homepage: https://github.com/Guillaumeb4731/kidwarden
 Depends: libc6 (>= 2.34), systemd, dnscrypt-proxy, nftables, polkitd | policykit-1, ca-certificates, p11-kit-modules, passwd
 Recommends: kidwarden-gui
 Installed-Size: @SIZE@
