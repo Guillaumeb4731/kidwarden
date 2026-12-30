@@ -103,6 +103,7 @@ pub struct Hours {
     path: PathBuf,
     managed: bool,
     kick: Notify,
+    shown: system::Shown,
     inner: Mutex<State>,
 }
 
@@ -140,6 +141,7 @@ impl Hours {
             path,
             managed,
             kick: Notify::new(),
+            shown: system::Shown::default(),
             inner: Mutex::new(State {
                 saved,
                 ..State::default()
@@ -223,6 +225,7 @@ impl Hours {
                 Err(e) => return self.fail(e),
             }
         };
+        system::forget_notifications(&self.shown, &sessions);
         let browsing = system::browsing(Path::new("/proc/net"));
         let local = system::local_now();
         let now = Time::from_hm(local.minute / 60, local.minute % 60).expect("heure valable");
@@ -276,11 +279,12 @@ impl Hours {
                     web_blocked.push(a.uid);
                 }
                 if session {
+                    let mut texts = Vec::new();
                     let mut warn = |kind: &'static str, value: u16, text: Text| {
                         let key = (a.name.clone(), kind);
                         if st.warned.get(&key) != Some(&value) {
                             st.warned.insert(key, value);
-                            actions.push(Action::Notify(a.uid, a.gid, text));
+                            texts.push(text);
                         }
                     };
                     if let Some(r) = d.remaining.filter(|r| d.allowed && WARN_AT.contains(r)) {
@@ -292,6 +296,10 @@ impl Hours {
                             warn("web", w, t::web_time_left(w))
                         }
                         _ => {}
+                    }
+                    // un seul message par minute : chacun remplace le précédent
+                    if !texts.is_empty() {
+                        actions.push(Action::Notify(a.uid, a.gid, Text::join(&texts, "\n")));
                     }
                 }
                 users.push(UserTime {
@@ -341,7 +349,9 @@ impl Hours {
                     Ok(()) => eprintln!("{}", t::hours_session_closed(&name)),
                     Err(e) => self.fail(e),
                 },
-                Action::Notify(uid, gid, text) => system::notify(uid, gid, "KidWarden", &text),
+                Action::Notify(uid, gid, text) => {
+                    system::notify(uid, gid, "KidWarden", &text, &self.shown)
+                }
             }
         }
         {

@@ -94,10 +94,13 @@ fn parse_args() -> Result<Args, Text> {
 async fn main() {
     // relancé par le démon sous l'identité d'un compte, pour son bureau
     let argv: Vec<String> = std::env::args().collect();
-    if argv.len() == 4 && argv[1] == "--notify" {
-        if let Err(e) = hours::notify_child(&argv[2], &argv[3]).await {
-            eprintln!("kidwardend --notify : {e}");
-            std::process::exit(1);
+    if argv.len() == 5 && argv[1] == "--notify" {
+        match hours::notify_child(&argv[2], &argv[3], &argv[4]).await {
+            Ok(id) => println!("{id}"),
+            Err(e) => {
+                eprintln!("kidwardend --notify : {e}");
+                std::process::exit(1);
+            }
         }
         return;
     }
