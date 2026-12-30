@@ -29,6 +29,7 @@ Commandes :
   lists update                    met les listes à jour maintenant
   dns                             état du résolveur filtrant (dnscrypt-proxy)
   firewall                        état du pare-feu (nftables)
+  browsers                        politiques des navigateurs et autorité locale
   hours                           utilisation du jour des comptes qui ont des horaires
   version                         version de kidwardenctl";
 
@@ -222,6 +223,7 @@ impl Session {
                 println!("horaires         {}", on(s.time_limits_enabled));
                 println!("résolveur        {}", dns_summary(&s.dns));
                 println!("pare-feu         {}", firewall_summary(&s.firewall));
+                println!("navigateurs      {}", browsers_summary(&s.browsers));
                 for w in &s.firewall.warnings {
                     println!("ATTENTION        {w}");
                 }
@@ -321,6 +323,41 @@ impl Session {
                     println!("dernier échec    {e}");
                 }
                 for w in &f.warnings {
+                    println!("ATTENTION        {w}");
+                }
+                Ok(())
+            }
+            ["browsers"] => {
+                let Response::Status(s) = self.call(Request::Status).await? else {
+                    return Err("réponse inattendue".into());
+                };
+                let b = &s.browsers;
+                println!("navigateurs      {}", browsers_summary(b));
+                if b.managed && b.wanted {
+                    println!(
+                        "autorité locale  {}",
+                        match (&b.ca_fingerprint, b.ca_trusted) {
+                            (Some(_), true) => "approuvée par le système",
+                            (Some(_), false) => "pas encore approuvée par le système",
+                            (None, _) => "absente",
+                        }
+                    );
+                    if let Some(f) = &b.ca_fingerprint {
+                        println!("empreinte        {f}");
+                    }
+                    println!(
+                        "DNS sur HTTPS    {}",
+                        if b.doh_blocked { "interdit" } else { "permis" }
+                    );
+                    for p in &b.policies {
+                        println!("politiques       {p}");
+                    }
+                    println!("appliqué         {}", date(b.applied));
+                }
+                if let Some(e) = &b.last_error {
+                    println!("dernier échec    {e}");
+                }
+                for w in &b.warnings {
                     println!("ATTENTION        {w}");
                 }
                 Ok(())
@@ -519,6 +556,27 @@ fn firewall_summary(f: &kidwarden_core::protocol::FirewallStatus) -> String {
             )
         }
         (_, false, None) => "inactif".into(),
+    }
+}
+
+fn browsers_summary(b: &kidwarden_core::protocol::BrowsersStatus) -> String {
+    match (b.managed, b.wanted, &b.last_error) {
+        (false, ..) => "non géré".into(),
+        (_, false, _) => "politiques retirées (filtrage désactivé)".into(),
+        (_, true, Some(e)) => format!("en échec : {e}"),
+        (_, true, None) if b.policies.is_empty() => "aucun navigateur trouvé".into(),
+        (_, true, None) => {
+            let n = b.policies.len();
+            format!(
+                "{n} fichier{s} de politiques{doh}",
+                s = if n < 2 { "" } else { "s" },
+                doh = if b.doh_blocked {
+                    ", DNS sur HTTPS interdit"
+                } else {
+                    ""
+                }
+            )
+        }
     }
 }
 

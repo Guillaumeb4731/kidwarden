@@ -9,16 +9,21 @@ RuntimeDirectory=kidwarden
 RuntimeDirectoryMode=0755
 ConfigurationDirectory=kidwarden
 ConfigurationDirectoryMode=0755
-# listes de filtrage (/var/lib/kidwarden/lists) et fichiers du résolveur
-# (/var/lib/kidwarden/dnscrypt)
+# listes de filtrage (/var/lib/kidwarden/lists), fichiers du résolveur
+# (/var/lib/kidwarden/dnscrypt) et autorité de certification
+# (/var/lib/kidwarden/browsers)
 StateDirectory=kidwarden
 StateDirectoryMode=0755
 UMask=0022
-# Étape actuelle : le démon tient sa configuration, télécharge les listes et
+# Étape actuelle : le démon tient sa configuration, télécharge les listes,
 # pilote le résolveur (kidwarden-dnscrypt.service, par D-Bus) et le pare-feu
-# (nft). Les protections seront desserrées au fil du portage.
+# (nft), et pose les politiques des navigateurs. Les protections seront
+# desserrées au fil du portage.
 ProtectSystem=strict
-ReadWritePaths=/etc/kidwarden
+# /etc : configuration, politiques des navigateurs (/etc/firefox, /etc/chromium,
+# /etc/opt…) et magasin de certificats (/etc/pki, /etc/ssl, /etc/ca-certificates).
+# Ancres de Debian et Ubuntu, magasin généré d'openSUSE : s'ils existent.
+ReadWritePaths=/etc -/usr/local/share/ca-certificates -/var/lib/ca-certificates
 # lecture des dossiers personnels : un compte sans dossier n'est pas proposé
 ProtectHome=read-only
 PrivateTmp=yes

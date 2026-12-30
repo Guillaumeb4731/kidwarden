@@ -120,6 +120,31 @@ pub struct Status {
     pub dns: DnsStatus,
     pub firewall: FirewallStatus,
     pub hours: HoursStatus,
+    #[serde(default)]
+    pub browsers: BrowsersStatus,
+}
+
+/// Navigateurs : autorité de certification locale et politiques.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowsersStatus {
+    /// Le démon gère les navigateurs (faux pendant les tests).
+    pub managed: bool,
+    /// Politiques et autorité en place : filtrage activé.
+    pub wanted: bool,
+    /// Empreinte SHA-256 de l'autorité de certification locale.
+    pub ca_fingerprint: Option<String>,
+    /// L'autorité est dans le magasin de certificats du système.
+    pub ca_trusted: bool,
+    /// DNS sur HTTPS interdit par les politiques.
+    pub doh_blocked: bool,
+    /// Fichiers de politiques en place.
+    pub policies: Vec<String>,
+    /// Date de la dernière application (secondes depuis 1970).
+    pub applied: Option<u64>,
+    pub last_error: Option<String>,
+    /// Navigateurs que les politiques du système n'atteignent pas.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 /// Horaires et temps maximum, compte par compte.

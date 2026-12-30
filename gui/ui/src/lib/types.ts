@@ -35,6 +35,7 @@ export interface Config {
   privileged: { enabled: boolean };
   updates: { auto: boolean; interval_days: number };
   dns: { servers: string[]; log: boolean }; // pas réglable dans l'interface, renvoyé tel quel
+  browsers: { block_doh: boolean };
   users: Record<string, UserConfig>;
 }
 
@@ -60,6 +61,18 @@ export interface Firewall {
   filtered_users: string[];
   blocked_ipv4: number;
   blocked_ipv6: number;
+  applied: number | null;
+  last_error: string | null;
+  warnings: string[];
+}
+
+export interface Browsers {
+  managed: boolean;
+  wanted: boolean;
+  ca_fingerprint: string | null;
+  ca_trusted: boolean;
+  doh_blocked: boolean;
+  policies: string[];
   applied: number | null;
   last_error: string | null;
   warnings: string[];
@@ -103,6 +116,7 @@ export interface Status {
   lists: Lists;
   dns: Dns;
   firewall: Firewall;
+  browsers: Browsers;
   hours: { enabled: boolean; users: UserTime[]; last_error: string | null };
 }
 

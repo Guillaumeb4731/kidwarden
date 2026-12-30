@@ -14,6 +14,9 @@
 //! [time_limits]
 //! enabled = true
 //!
+//! [browsers]
+//! block_doh = true
+//!
 //! [users.enfant]
 //! time_limits = true
 //!
@@ -81,6 +84,8 @@ pub struct Config {
     pub updates: Updates,
     #[serde(default)]
     pub dns: Dns,
+    #[serde(default)]
+    pub browsers: Browsers,
     /// Réglages par compte, repérés par leur nom de connexion.
     #[serde(default)]
     pub users: BTreeMap<String, User>,
@@ -100,6 +105,7 @@ impl Default for Config {
             privileged: Privileged::default(),
             updates: Updates::default(),
             dns: Dns::default(),
+            browsers: Browsers::default(),
             users: BTreeMap::new(),
         }
     }
@@ -225,6 +231,22 @@ impl Default for Dns {
             servers: DEFAULT_DNS_SERVERS.iter().map(|s| s.to_string()).collect(),
             log: false,
         }
+    }
+}
+
+/// Politiques des navigateurs (Firefox, Chromium et ses dérivés), posées quand le
+/// filtrage est activé.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Browsers {
+    /// Interdit le DNS sur HTTPS des navigateurs, qui contournerait le résolveur
+    /// filtrant.
+    pub block_doh: bool,
+}
+
+impl Default for Browsers {
+    fn default() -> Self {
+        Self { block_doh: true }
     }
 }
 

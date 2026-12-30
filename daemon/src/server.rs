@@ -25,6 +25,7 @@ pub struct Shared {
     pub dns: Arc<Dns>,
     pub firewall: crate::firewall::Firewall,
     pub hours: Arc<crate::hours::Hours>,
+    pub browsers: Arc<crate::browsers::Browsers>,
     pub started: Instant,
     /// Tests seulement (compilation de débogage) : toute connexion est autorisée.
     pub allow_all: bool,
@@ -133,6 +134,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 dns: shared.dns.status(),
                 firewall: shared.firewall.status(),
                 hours: shared.hours.status(),
+                browsers: shared.browsers.status(),
             })
         }
         Request::Catalog => Response::Catalog {
@@ -190,6 +192,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 Ok(revision) => {
                     shared.dns.kick();
                     shared.hours.kick();
+                    shared.browsers.kick();
                     eprintln!(
                         "configuration enregistrée (révision {revision}) par uid {} (pid {})",
                         conn.subject.uid, conn.subject.pid
