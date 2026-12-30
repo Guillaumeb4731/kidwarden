@@ -3,6 +3,7 @@
   import { S } from "../lib/store.svelte.ts";
   import DnsCard from "../components/DnsCard.svelte";
   import FirewallCard from "../components/FirewallCard.svelte";
+  import BrowsersCard from "../components/BrowsersCard.svelte";
   import FeatureCard from "../components/FeatureCard.svelte";
 </script>
 
@@ -16,15 +17,19 @@
   </div>
 {/if}
 <div class="banner warn">
-  Version de développement : le filtrage DNS, le pare-feu et les horaires sont appliqués ; les
-  politiques des navigateurs et la recherche sécurisée HTTPS ne le sont pas encore.
+  Version de développement : le filtrage DNS, le pare-feu, les horaires et les politiques des
+  navigateurs sont appliqués ; la recherche sécurisée HTTPS ne l'est pas encore.
 </div>
 {#each S.status.firewall.warnings as warning}
   <div class="banner error">{warning}</div>
 {/each}
+{#each S.status.browsers.warnings as warning}
+  <div class="banner warn">{warning}</div>
+{/each}
 
 <DnsCard dns={S.status.dns} />
 {#if S.status.firewall.managed}<FirewallCard firewall={S.status.firewall} />{/if}
+{#if S.status.browsers.managed}<BrowsersCard browsers={S.status.browsers} />{/if}
 
 <div class="cards">
   <FeatureCard title="Filtrage" bind:on={S.config.filtering.enabled}
@@ -35,6 +40,8 @@
     text="Heures de connexion et temps maximum des comptes concernés." />
   <FeatureCard title="Comptes privilégiés" bind:on={S.config.privileged.enabled}
     text="Les comptes marqués « privilégié » ne sont pas filtrés." />
+  <FeatureCard title="DNS sécurisé des navigateurs bloqué" bind:on={S.config.browsers.block_doh}
+    text="Firefox et Chromium ne peuvent pas contourner le filtrage par le DNS sur HTTPS." />
   <FeatureCard title="Mise à jour automatique" bind:on={S.config.updates.auto}
     text="Listes de filtrage mises à jour tous les {S.config.updates.interval_days} jours." />
 </div>

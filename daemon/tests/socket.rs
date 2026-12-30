@@ -42,6 +42,7 @@ impl Daemon {
         cmd.arg("--no-dns-service");
         cmd.arg("--no-firewall");
         cmd.arg("--no-hours");
+        cmd.arg("--no-browsers");
         cmd.arg("--no-auto-update");
         if allow_all {
             cmd.arg("--insecure-allow-all");

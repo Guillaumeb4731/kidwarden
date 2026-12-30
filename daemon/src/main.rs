@@ -4,6 +4,7 @@
 //! répond sur un socket Unix à l'interface graphique et à kidwardenctl. Toute
 //! modification passe par lui, après autorisation polkit.
 
+mod browsers;
 mod dns;
 mod firewall;
 mod hours;
@@ -33,6 +34,8 @@ const USAGE: &str = "usage : kidwardend [OPTIONS]
   --no-dns-service     écrit les fichiers du résolveur sans piloter le service (tests)
   --no-firewall        ne touche pas au pare-feu (tests)
   --no-hours           n'applique pas les horaires (tests)
+  --no-browsers        ne touche pas aux navigateurs ni au magasin de certificats (tests)
+  --remove-browsers    retire les politiques des navigateurs et l'autorité, puis quitte
   --socket CHEMIN      socket d'écoute (défaut /run/kidwarden/kidwardend.sock)
   --no-auto-update     pas de mise à jour automatique des listes (tests)
   --version            affiche la version";
@@ -45,6 +48,7 @@ struct Args {
     dns_unit: Option<String>,
     firewall: bool,
     hours: bool,
+    browsers: bool,
     auto_update: bool,
     allow_all: bool,
 }
@@ -58,6 +62,7 @@ fn parse_args() -> Result<Args, String> {
         dns_unit: Some(dns::DEFAULT_UNIT.into()),
         firewall: true,
         hours: true,
+        browsers: true,
         auto_update: true,
         allow_all: false,
     };
@@ -74,6 +79,7 @@ fn parse_args() -> Result<Args, String> {
             "--no-dns-service" => args.dns_unit = None,
             "--no-firewall" => args.firewall = false,
             "--no-hours" => args.hours = false,
+            "--no-browsers" => args.browsers = false,
             "--no-auto-update" => args.auto_update = false,
             "--version" | "-v" => {
                 println!("kidwardend {}", env!("CARGO_PKG_VERSION"));
@@ -99,6 +105,13 @@ async fn main() {
     if argv.len() == 4 && argv[1] == "--notify" {
         if let Err(e) = hours::notify_child(&argv[2], &argv[3]).await {
             eprintln!("kidwardend --notify : {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if argv.len() == 2 && argv[1] == "--remove-browsers" {
+        if let Err(e) = browsers::remove_all(std::path::Path::new(browsers::DEFAULT_DIR)) {
+            eprintln!("kidwardend --remove-browsers : {e}");
             std::process::exit(1);
         }
         return;
@@ -137,12 +150,14 @@ async fn run() -> Result<(), String> {
     let dns = dns::Dns::open(args.dns_dir.clone(), args.dns_unit.clone(), kick)
         .map_err(|e| format!("{} : {e}", args.dns_dir.display()))?;
     let hours = hours::Hours::open(hours::DEFAULT_FILE.into(), args.hours);
+    let browsers = browsers::Browsers::new(browsers::DEFAULT_DIR.into(), args.browsers);
     let shared = Arc::new(Shared {
         store: Mutex::new(store),
         lists,
         dns: dns.clone(),
         firewall: firewall::Firewall::new(args.firewall),
         hours: hours.clone(),
+        browsers: browsers.clone(),
         started: Instant::now(),
         allow_all: args.allow_all,
     });
@@ -151,6 +166,7 @@ async fn run() -> Result<(), String> {
     }
     tokio::spawn(dns.run(shared.clone()));
     tokio::spawn(hours.run(shared.clone()));
+    tokio::spawn(browsers.run(shared.clone()));
     let slots = Arc::new(Semaphore::new(MAX_CLIENTS));
     let mut term = signal(SignalKind::terminate()).map_err(|e| e.to_string())?;
     let mut int = signal(SignalKind::interrupt()).map_err(|e| e.to_string())?;

@@ -1,10 +1,9 @@
 # KidWarden en Rust : démon, commande et interface Tauri
 
-Ce dossier remplace à terme les scripts shell de CTparental. Il est en cours de
-développement sur la branche `dev-tauri-rust`. Il n'est pas encore empaqueté. Il
-télécharge les listes, fait tourner le résolveur filtrant, tient le pare-feu et
-applique les horaires. Les navigateurs et la recherche sécurisée HTTPS restent à
-porter.
+Ce dépôt remplace à terme les scripts shell de CTparental. Il est en cours de
+développement et n'est pas encore empaqueté. Il télécharge les listes, fait tourner
+le résolveur filtrant, tient le pare-feu, applique les horaires et pose les
+politiques des navigateurs. La recherche sécurisée HTTPS reste à porter.
 
 ## Architecture
 
@@ -78,6 +77,9 @@ allowed_domains = ["wikipedia.org"]
 [safesearch]
 google = true
 youtube = true
+
+[browsers]
+block_doh = true                # DNS sur HTTPS des navigateurs interdit
 
 [dns]
 servers = ["google", "cloudflare"]   # noms de la liste publique de dnscrypt-proxy
@@ -202,7 +204,7 @@ kidwardenctl filter on|off
 kidwardenctl mode blacklist|whitelist
 kidwardenctl time-limits on|off
 kidwardenctl lists | lists update
-kidwardenctl dns | firewall | hours
+kidwardenctl dns | firewall | browsers | hours
 ```
 
 Dans un terminal sans agent polkit (une session ssh par exemple), `kidwardenctl`
@@ -304,6 +306,53 @@ quand le filtrage est désactivé.
   - les journaux nftables par rsyslog.
   Les règles des horaires viendront avec leur portage.
 
+## Navigateurs
+
+Le démon remplace `CActparental`, `cajsonfirefox` et `cajsonchromium`. Quand le
+filtrage est activé, il pose ce qui suit, et le retire quand le filtrage est
+désactivé. `kidwardend --remove-browsers` retire tout (désinstallation).
+
+- **Autorité de certification locale** : créée par le démon (ECDSA P-256, 10 ans),
+  sans openssl, dans `/var/lib/kidwarden/browsers/ca`, clé lisible par root seulement.
+  Elle servira aux pages HTTPS de la recherche sécurisée. Une contrainte de noms la
+  limite à `search.brave.com`, `qwant.com` et `search.lilo.org` : même volée, sa clé
+  ne permet pas d'usurper un autre site. Elle est recréée quand cette liste change ou
+  qu'il lui reste moins d'un an.
+- **Magasin du système** : l'autorité est ajoutée comme ancre de confiance, puis le
+  magasin régénéré :
+
+  | Distribution | Dossier | Commande |
+  |---|---|---|
+  | Arch | `/etc/ca-certificates/trust-source/anchors` | `update-ca-trust` |
+  | Fedora, RHEL, Mageia | `/etc/pki/ca-trust/source/anchors` | `update-ca-trust extract` |
+  | openSUSE | `/etc/pki/trust/anchors` | `update-ca-certificates` |
+  | Debian, Ubuntu, Mint | `/usr/local/share/ca-certificates` | `update-ca-certificates` |
+
+- **Firefox** (`/etc/firefox/policies/policies.json`, et `/etc/firefox-esr` pour
+  l'ESR de Debian) : `DNSOverHTTPS` désactivé et verrouillé, et `SecurityDevices`
+  charge le module p11-kit-trust, qui donne à Firefox les autorités du système.
+  Firefox ne lit qu'un fichier de politiques : le démon y pose ses clés sans toucher
+  aux autres, part du fichier de la distribution (`distribution/policies.json`)
+  quand celui de `/etc` n'existe pas, et remet les valeurs d'origine au retrait. Un
+  fichier au JSON invalide n'est pas modifié ; l'erreur est signalée.
+- **Chromium, Google Chrome, Brave, Edge, snap Chromium** : un fichier
+  `kidwarden.json` dans leur dossier `policies/managed` : `DnsOverHttpsMode` à
+  `off`, `CACertificates` (l'autorité), `ForceGoogleSafeSearch` et
+  `ForceYouTubeRestrict`, en plus du résolveur.
+- **Détection** : un navigateur est pris en compte s'il est installé ou si son dossier
+  de politiques existe. Le démon revérifie après chaque enregistrement et toutes les
+  5 minutes : un navigateur installé ensuite est couvert, les fichiers d'un navigateur
+  retiré sont supprimés, avec les dossiers que le démon avait créés.
+- **Hors d'atteinte** : les Flatpak (Firefox, Chromium, Chrome, Brave, Edge,
+  LibreWolf, Opera, Tor Browser), LibreWolf, Vivaldi et Opera ne lisent pas ces
+  politiques. Le démon les signale dans `kidwardenctl browsers` et dans l'interface.
+  Le pare-feu continue de rejeter le port 853 et les adresses des serveurs DoH connus.
+- **Non repris** : l'import de l'autorité dans chaque profil par `certutil`
+  (`FIREFOXCERTUTIL`, `CHROMIUMCERTUTIL`), qui posait problème avec le mot de passe
+  principal de Firefox ; les politiques suffisent.
+- **systemd** : l'unité permet au démon d'écrire dans `/etc` (politiques, magasin de
+  certificats), dans `/usr/local/share/ca-certificates` et `/var/lib/ca-certificates`.
+
 ## Horaires et temps maximum
 
 Le démon remplace `updatetimelogin`, `readTimeFILECONF`, pam_time et les minuteurs
@@ -352,6 +401,8 @@ Fait :
   surveillance.
 - pare-feu : table nftables des comptes filtrés.
 - horaires : décompte, verrouillage, fermeture des sessions, avertissements.
+- navigateurs : autorité de certification locale, magasin du système, politiques de
+  Firefox et de Chromium.
 - tests :
   - tests unitaires ;
   - tests d'intégration du démon réel ;
@@ -363,12 +414,17 @@ Fait :
   - horaires vérifiés sur Fedora avec une vraie session : décompte, navigation
     coupée au bout du temps web, compte verrouillé et session fermée à la fin de la
     plage, déverrouillage quand les horaires changent.
+  - navigateurs vérifiés sur Fedora 45 (Firefox 162, Chromium 159) : politiques
+    chargées (`about:policies`, `chrome://policy`), autorité approuvée par les deux
+    navigateurs et par OpenSSL, certificat hors de la contrainte de noms refusé,
+    `policies.json` de l'administrateur rendu intact au retrait.
 
 À faire, en portant les scripts de CTparental une fonction après l'autre :
 
-1. **Navigateurs** : politiques Firefox et Chromium, autorité de certification locale.
-2. **Recherche sécurisée** : redirections HTTPS servies par le démon, sans nginx ni
-   lighttpd (Brave Search, Qwant, Lilo).
-3. **Migration** : reprise de `/etc/CTparental` et paquets `kidwarden` (deb, rpm, Arch),
-   dont le retrait de `resolve` de `/etc/nsswitch.conf`.
-4. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.
+1. **Recherche sécurisée** : redirections HTTPS servies par le démon, sans nginx ni
+   lighttpd (Brave Search, Qwant, Lilo), avec des certificats signés par l'autorité
+   locale.
+2. **Migration** : reprise de `/etc/CTparental` et paquets `kidwarden` (deb, rpm, Arch),
+   dont le retrait de `resolve` de `/etc/nsswitch.conf` et l'appel de
+   `kidwardend --remove-browsers` à la désinstallation.
+3. **Traductions** : anglais, espagnol et italien pour l'interface et les messages.
