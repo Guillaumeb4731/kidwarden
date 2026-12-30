@@ -5,43 +5,35 @@
 //! d'un administrateur) ; root est autorisé d'office. Sans agent polkit dans la
 //! session (connexion ssh par exemple), un agent texte `pkttyagent` est lancé.
 
+mod texts;
+
 use kidwarden_client::Client;
 use kidwarden_core::config::{Config, Context, Mode};
+use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{ErrorCode, Request, Response};
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage : kidwardenctl [--socket CHEMIN] COMMANDE
+use texts as t;
 
-Commandes :
-  status                          état du démon et du filtrage
-  categories                      catégories connues
-  users                           comptes de la machine
-  config show                     affiche la configuration (TOML)
-  config check FICHIER            vérifie un fichier sans l'appliquer
-  config apply FICHIER            vérifie puis applique un fichier
-  config edit                     modifie la configuration dans $EDITOR
-  filter on|off                   active ou suspend le filtrage
-  mode blacklist|whitelist        mode de filtrage
-  time-limits on|off              horaires et temps maximum
-  lists                           état des listes de filtrage
-  lists update                    met les listes à jour maintenant
-  dns                             état du résolveur filtrant (dnscrypt-proxy)
-  firewall                        état du pare-feu (nftables)
-  browsers                        politiques des navigateurs et autorité locale
-  safesearch                      redirections de Brave Search, Qwant et Lilo
-  hours                           utilisation du jour des comptes qui ont des horaires
-  version                         version de kidwardenctl";
+type Res<T> = Result<T, Text>;
 
-type Res<T> = Result<T, String>;
+/// Une ligne « libellé  valeur », les valeurs alignées en colonne.
+fn row(label: Text, value: impl std::fmt::Display) {
+    println!("{:<18}{value}", label.to_string());
+}
+
+fn unexpected(other: &Response) -> Text {
+    t::unexpected(&format!("{other:?}"))
+}
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("kidwardenctl : {e}");
+            eprintln!("{}", e.context("kidwardenctl"));
             ExitCode::FAILURE
         }
     }
@@ -58,7 +50,7 @@ async fn run() -> Res<()> {
     let mut socket = PathBuf::from(kidwarden_core::DEFAULT_SOCKET);
     if args.first().map(String::as_str) == Some("--socket") {
         if args.len() < 2 {
-            return Err("--socket : chemin manquant".into());
+            return Err(t::missing_socket());
         }
         socket = args[1].clone().into();
         args.drain(..2);
@@ -70,7 +62,7 @@ async fn run() -> Res<()> {
             Ok(())
         }
         [] | ["help" | "--help" | "-h"] => {
-            println!("{USAGE}");
+            println!("{}", t::usage());
             Ok(())
         }
         ["config", "check", file] if !socket.exists() => check_local(file),
@@ -89,29 +81,26 @@ fn check_local(file: &str) -> Res<()> {
         config
             .validate(&Context::from_catalog())
             .iter()
-            .map(|i| i.to_string())
+            .map(|i| i.message.context(&i.path))
             .collect(),
     )?;
-    println!("{file} : configuration valable (comptes non vérifiés : démon absent)");
+    println!("{}", t::valid_local(file));
     Ok(())
 }
 
 fn read_file(file: &str) -> Res<Config> {
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{file} : {e}"))?;
-    Config::from_toml(&text).map_err(|e| format!("{file} : {e}"))
+    let text = std::fs::read_to_string(file).map_err(|e| Text::ctx(file, e))?;
+    Config::from_toml(&text).map_err(|e| Text::ctx(file, e))
 }
 
-fn report(problems: Vec<String>) -> Res<()> {
+fn report(problems: Vec<Text>) -> Res<()> {
     if problems.is_empty() {
         return Ok(());
     }
     for p in &problems {
         eprintln!("  - {p}");
     }
-    Err(format!(
-        "{} problème(s) dans la configuration",
-        problems.len()
-    ))
+    Err(t::problems(problems.len()))
 }
 
 struct Session {
@@ -121,7 +110,7 @@ struct Session {
 
 impl Session {
     async fn open(socket: &PathBuf) -> Res<Self> {
-        let (client, hello) = Client::connect(socket).await.map_err(|e| e.to_string())?;
+        let (client, hello) = Client::connect(socket).await.map_err(|e| e.text())?;
         let authorized = matches!(
             hello,
             Response::Hello {
@@ -136,16 +125,16 @@ impl Session {
         if req.needs_authorization() && !self.authorized {
             self.authenticate().await?;
         }
-        match self.client.call(&req).await.map_err(|e| e.to_string())? {
+        match self.client.call(&req).await.map_err(|e| e.text())? {
             Response::Error { code, message } => Err(match code {
-                ErrorCode::Conflict => format!("{message} (relancez la commande)"),
+                ErrorCode::Conflict => t::rerun(&message),
                 _ => message,
             }),
-            Response::Invalid { issues } => {
-                Err(report(issues.iter().map(|i| i.to_string()).collect())
-                    .err()
-                    .unwrap_or_else(|| "configuration refusée".into()))
-            }
+            Response::Invalid { issues } => Err(report(
+                issues.iter().map(|i| i.message.context(&i.path)).collect(),
+            )
+            .err()
+            .unwrap_or_else(t::refused)),
             r => Ok(r),
         }
     }
@@ -168,7 +157,7 @@ impl Session {
             .client
             .call(&Request::Authenticate)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.text())?;
         drop(agent);
         match r {
             Response::Authorized => {
@@ -176,24 +165,24 @@ impl Session {
                 Ok(())
             }
             Response::Error { message, .. } => Err(message),
-            other => Err(format!("réponse inattendue : {other:?}")),
+            other => Err(unexpected(&other)),
         }
     }
 
     async fn get(&mut self) -> Res<(Config, u64)> {
         match self.call(Request::GetConfig).await? {
             Response::Config { config, revision } => Ok((config, revision)),
-            other => Err(format!("réponse inattendue : {other:?}")),
+            other => Err(unexpected(&other)),
         }
     }
 
     async fn set(&mut self, config: Config, revision: u64) -> Res<()> {
         match self.call(Request::SetConfig { config, revision }).await? {
             Response::Saved { revision } => {
-                println!("configuration enregistrée (révision {revision})");
+                println!("{}", t::saved(revision));
                 Ok(())
             }
-            other => Err(format!("réponse inattendue : {other:?}")),
+            other => Err(unexpected(&other)),
         }
     }
 
@@ -208,51 +197,43 @@ impl Session {
         match words {
             ["status"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
-                let on = |b| if b { "activé" } else { "désactivé" };
-                println!(
-                    "démon            kidwardend {} (depuis {} s)",
-                    s.daemon_version, s.uptime_secs
-                );
-                println!(
-                    "configuration    {} (révision {})",
-                    s.config_path, s.revision
-                );
-                println!("filtrage         {}", on(s.filtering_enabled));
-                println!("mode             {}", mode_name(s.mode));
-                println!("horaires         {}", on(s.time_limits_enabled));
-                println!("résolveur        {}", dns_summary(&s.dns));
-                println!("pare-feu         {}", firewall_summary(&s.firewall));
-                println!("navigateurs      {}", browsers_summary(&s.browsers));
-                println!("redirections     {}", safesearch_summary(&s.safesearch));
+                let on = |b| if b { t::on() } else { t::off() };
+                row(t::l_daemon(), t::since(&s.daemon_version, s.uptime_secs));
+                row(t::l_config(), t::revision(&s.config_path, s.revision));
+                row(t::l_filtering(), on(s.filtering_enabled));
+                row(t::l_mode(), mode_name(s.mode));
+                row(t::l_hours(), on(s.time_limits_enabled));
+                row(t::l_resolver(), dns_summary(&s.dns));
+                row(t::l_firewall(), firewall_summary(&s.firewall));
+                row(t::l_browsers(), browsers_summary(&s.browsers));
+                row(t::l_redirections(), safesearch_summary(&s.safesearch));
                 for w in &s.firewall.warnings {
-                    println!("ATTENTION        {w}");
+                    row(t::l_warning(), w);
                 }
                 if let Some(e) = s.config_error {
-                    println!(
-                        "ATTENTION        fichier invalide, version précédente utilisée : {e}"
-                    );
+                    row(t::l_warning(), t::bad_config_file(&e));
                 }
                 Ok(())
             }
             ["categories"] => {
                 let Response::Catalog { categories } = self.call(Request::Catalog).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 for c in categories {
                     let kind = match (c.blacklist, c.whitelist) {
-                        (true, true) => "les deux",
-                        (false, true) => "blanche ",
-                        _ => "noire   ",
+                        (true, true) => t::both(),
+                        (false, true) => t::kind_white(),
+                        _ => t::kind_black(),
                     };
-                    println!("{:<22} {kind}  {}", c.name, c.description_fr);
+                    println!("{:<22} {:<9} {}", c.name, kind.to_string(), c.description);
                 }
                 Ok(())
             }
             ["lists"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 print_lists(&s.lists);
                 Ok(())
@@ -260,14 +241,14 @@ impl Session {
             ["lists", "update"] => self.update_lists().await,
             ["hours"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 let h = &s.hours;
                 if !h.enabled {
-                    println!("horaires désactivés");
+                    println!("{}", t::hours_off());
                 }
                 if let Some(e) = &h.last_error {
-                    println!("dernier échec    {e}");
+                    row(t::l_last_error(), e);
                 }
                 let of = |used: u16, max: Option<u16>| match max {
                     Some(m) => format!("{used}/{m} min"),
@@ -275,18 +256,17 @@ impl Session {
                 };
                 for u in &h.users {
                     let state = if u.admin {
-                        "administrateur, jamais verrouillé".to_owned()
+                        t::admin_never_locked()
                     } else if !u.allowed {
                         if u.locked {
-                            "hors horaires, verrouillé"
+                            t::outside_locked()
                         } else {
-                            "hors horaires"
+                            t::outside()
                         }
-                        .to_owned()
                     } else {
                         match u.remaining {
-                            Some(r) => format!("fermeture dans {r} min"),
-                            None => "sans limite maintenant".to_owned(),
+                            Some(r) => t::closing_in(r),
+                            None => t::no_limit_now(),
                         }
                     };
                     println!(
@@ -294,11 +274,15 @@ impl Session {
                         u.name,
                         of(u.minutes, u.max_minutes),
                         of(u.web_minutes, u.max_web_minutes),
-                        if u.session { ", connecté" } else { "" },
-                        if u.web_blocked {
-                            ", navigation coupée"
+                        if u.session {
+                            t::logged_in()
                         } else {
-                            ""
+                            Text::default()
+                        },
+                        if u.web_blocked {
+                            t::web_cut()
+                        } else {
+                            Text::default()
                         },
                     );
                 }
@@ -306,88 +290,92 @@ impl Session {
             }
             ["firewall"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 let f = &s.firewall;
-                println!("pare-feu         {}", firewall_summary(f));
-                println!(
-                    "comptes filtrés  {}",
+                row(t::l_firewall(), firewall_summary(f));
+                row(
+                    t::l_filtered(),
                     if f.filtered_users.is_empty() {
-                        "aucun".into()
+                        t::none().to_string()
                     } else {
                         f.filtered_users.join(", ")
-                    }
+                    },
                 );
-                println!("IPv4 rejetées    {}", f.blocked_ipv4);
-                println!("IPv6 rejetées    {}", f.blocked_ipv6);
-                println!("règles du        {}", date(f.applied));
+                row(t::l_ipv4(), f.blocked_ipv4);
+                row(t::l_ipv6(), f.blocked_ipv6);
+                row(t::l_rules(), date(f.applied));
                 if let Some(e) = &f.last_error {
-                    println!("dernier échec    {e}");
+                    row(t::l_last_error(), e);
                 }
                 for w in &f.warnings {
-                    println!("ATTENTION        {w}");
+                    row(t::l_warning(), w);
                 }
                 Ok(())
             }
             ["browsers"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 let b = &s.browsers;
-                println!("navigateurs      {}", browsers_summary(b));
+                row(t::l_browsers(), browsers_summary(b));
                 if b.managed && b.wanted {
-                    println!(
-                        "autorité locale  {}",
+                    row(
+                        t::l_authority(),
                         match (&b.ca_fingerprint, b.ca_trusted) {
-                            (Some(_), true) => "approuvée par le système",
-                            (Some(_), false) => "pas encore approuvée par le système",
-                            (None, _) => "absente",
-                        }
+                            (Some(_), true) => t::ca_trusted(),
+                            (Some(_), false) => t::ca_not_trusted(),
+                            (None, _) => t::absent(),
+                        },
                     );
                     if let Some(f) = &b.ca_fingerprint {
-                        println!("empreinte        {f}");
+                        row(t::l_fingerprint(), f);
                     }
-                    println!(
-                        "DNS sur HTTPS    {}",
-                        if b.doh_blocked { "interdit" } else { "permis" }
+                    row(
+                        t::l_doh(),
+                        if b.doh_blocked {
+                            t::forbidden()
+                        } else {
+                            t::allowed()
+                        },
                     );
                     for p in &b.policies {
-                        println!("politiques       {p}");
+                        row(t::l_policies(), p);
                     }
-                    println!("appliqué         {}", date(b.applied));
+                    row(t::l_applied(), date(b.applied));
                 }
                 if let Some(e) = &b.last_error {
-                    println!("dernier échec    {e}");
+                    row(t::l_last_error(), e);
                 }
                 for w in &b.warnings {
-                    println!("ATTENTION        {w}");
+                    row(t::l_warning(), w);
                 }
                 Ok(())
             }
             ["safesearch"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 let r = &s.safesearch;
-                println!("redirections     {}", safesearch_summary(r));
+                row(t::l_redirections(), safesearch_summary(r));
                 if !r.listen.is_empty() {
-                    println!("écoute           {}", r.listen.join(", "));
+                    row(t::l_listen(), r.listen.join(", "));
                 }
                 if let Some(e) = &r.last_error {
-                    println!("dernier échec    {e}");
+                    row(t::l_last_error(), e);
                 }
                 Ok(())
             }
             ["dns"] => {
                 let Response::Status(s) = self.call(Request::Status).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 print_dns(&s.dns);
                 Ok(())
             }
             ["users"] => {
                 let Response::Users { users } = self.call(Request::ListUsers).await? else {
-                    return Err("réponse inattendue".into());
+                    return Err(t::unexpected_answer());
                 };
                 for u in users {
                     println!("{:<20} {}", u.name, u.uid);
@@ -402,7 +390,7 @@ impl Session {
             ["config", "check", file] => {
                 let config = read_file(file)?;
                 self.call(Request::CheckConfig { config }).await?;
-                println!("{file} : configuration valable");
+                println!("{}", t::valid(file));
                 Ok(())
             }
             ["config", "apply", file] => {
@@ -427,17 +415,18 @@ impl Session {
                 let on = *v == "on";
                 self.modify(|c| c.time_limits.enabled = on).await
             }
-            _ => Err(format!(
-                "commande inconnue « {} »\n{USAGE}",
-                words.join(" ")
-            )),
+            _ => {
+                let usage = t::usage();
+                Err(t::unknown_command(&words.join(" "))
+                    .map(|l, s| format!("{s}\n{}", usage.get(l))))
+            }
         }
     }
 
     /// Lance la mise à jour des listes et suit ses étapes jusqu'à la fin.
     async fn update_lists(&mut self) -> Res<()> {
         let Response::Lists(first) = self.call(Request::UpdateLists).await? else {
-            return Err("réponse inattendue".into());
+            return Err(t::unexpected_answer());
         };
         let started = kidwarden_now();
         let mut last_step = None;
@@ -451,13 +440,13 @@ impl Session {
             }
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             let Response::Status(s) = self.call(Request::Status).await? else {
-                return Err("réponse inattendue".into());
+                return Err(t::unexpected_answer());
             };
             status = s.lists;
         }
         if status.last_attempt.is_some_and(|t| t + 1 >= started) && status.last_error.is_some() {
             print_lists(&status);
-            return Err("la mise à jour des listes a échoué".into());
+            return Err(t::update_failed());
         }
         print_lists(&status);
         Ok(())
@@ -467,7 +456,7 @@ impl Session {
     async fn edit(&mut self) -> Res<()> {
         let (config, revision) = self.get().await?;
         let tmp = std::env::temp_dir().join(format!("kidwarden-{}.toml", std::process::id()));
-        std::fs::write(&tmp, config.to_toml()).map_err(|e| format!("{} : {e}", tmp.display()))?;
+        std::fs::write(&tmp, config.to_toml()).map_err(|e| Text::ctx(tmp.display(), e))?;
         let editor = std::env::var("VISUAL")
             .or_else(|_| std::env::var("EDITOR"))
             .unwrap_or_else(|_| "nano".into());
@@ -476,9 +465,9 @@ impl Session {
                 .args(["-c", "exec $0 \"$1\"", &editor])
                 .arg(&tmp)
                 .status()
-                .map_err(|e| format!("{editor} : {e}"))?;
+                .map_err(|e| Text::ctx(&editor, e))?;
             if !status.success() {
-                break Err(format!("{editor} a échoué : configuration inchangée"));
+                break Err(t::editor_failed(&editor));
             }
             let edited = match read_file(&tmp.to_string_lossy()) {
                 Ok(c) => c,
@@ -487,12 +476,12 @@ impl Session {
                     if ask_retry() {
                         continue;
                     } else {
-                        break Err("configuration inchangée".into());
+                        break Err(t::unchanged());
                     }
                 }
             };
             if edited == config {
-                println!("aucun changement");
+                println!("{}", t::no_change());
                 break Ok(());
             }
             match self.set(edited, revision).await {
@@ -502,7 +491,7 @@ impl Session {
                     if ask_retry() {
                         continue;
                     } else {
-                        break Err("configuration inchangée".into());
+                        break Err(t::unchanged());
                     }
                 }
             }
@@ -512,14 +501,14 @@ impl Session {
     }
 }
 
-fn date(t: Option<u64>) -> String {
-    let Some(t) = t else { return "jamais".into() };
-    let ago = kidwarden_now().saturating_sub(t);
+fn date(at: Option<u64>) -> Text {
+    let Some(at) = at else { return t::never() };
+    let ago = kidwarden_now().saturating_sub(at);
     match ago {
-        0..120 => "à l'instant".into(),
-        120..7200 => format!("il y a {} min", ago / 60),
-        7200..172800 => format!("il y a {} h", ago / 3600),
-        _ => format!("il y a {} jours", ago / 86400),
+        0..120 => t::just_now(),
+        120..7200 => t::minutes_ago(ago / 60),
+        7200..172800 => t::hours_ago(ago / 3600),
+        _ => t::days_ago(ago / 86400),
     }
 }
 
@@ -531,72 +520,59 @@ fn kidwarden_now() -> u64 {
 }
 
 fn print_lists(l: &kidwarden_core::lists::ListsStatus) {
-    println!("catégories       {}", l.categories);
-    println!("listes du        {}", date(l.built));
-    println!("vérifiées        {}", date(l.last_check));
+    row(t::l_categories(), l.categories);
+    row(t::l_lists(), date(l.built));
+    row(t::l_checked(), date(l.last_check));
     if let Some(step) = &l.step {
-        println!("en cours         {step}");
+        row(t::l_running(), step);
     }
     if let Some(e) = &l.last_error {
-        println!("dernier échec    {} : {e}", date(l.last_attempt));
+        row(t::l_last_error(), date(l.last_attempt).colon_text(e));
     }
     for w in &l.warnings {
-        println!("attention        {w}");
+        row(t::l_attention(), w);
     }
 }
 
-fn dns_summary(d: &kidwarden_core::protocol::DnsStatus) -> String {
+fn dns_summary(d: &kidwarden_core::protocol::DnsStatus) -> Text {
     if !d.wanted {
-        return format!(
-            "arrêté ({})",
-            d.reason.as_deref().unwrap_or("filtrage désactivé")
-        );
+        return t::stopped(&d.reason.clone().unwrap_or_else(t::filtering_off));
     }
     let state = match (d.responding, &d.last_error) {
-        (true, _) => "répond".to_owned(),
-        (false, Some(e)) => format!("en échec : {e}"),
-        (false, None) => "démarrage".to_owned(),
+        (true, _) => t::answering(),
+        (false, Some(e)) => t::failing(e),
+        (false, None) => t::starting(),
     };
-    format!("{state} ({} règles de blocage)", d.blocked)
+    t::rules(&state, d.blocked)
 }
 
-fn firewall_summary(f: &kidwarden_core::protocol::FirewallStatus) -> String {
+fn firewall_summary(f: &kidwarden_core::protocol::FirewallStatus) -> Text {
     match (f.managed, f.active, &f.last_error) {
-        (false, ..) => "non géré".into(),
-        (_, _, Some(e)) => format!("en échec : {e}"),
-        (_, true, None) => {
-            let n = f.filtered_users.len();
-            format!(
-                "actif ({n} compte{s} filtré{s})",
-                s = if n < 2 { "" } else { "s" }
-            )
-        }
-        (_, false, None) => "inactif".into(),
+        (false, ..) => t::not_managed(),
+        (_, _, Some(e)) => t::failing(e),
+        (_, true, None) => t::active(&t::filtered_accounts(f.filtered_users.len())),
+        (_, false, None) => t::inactive(),
     }
 }
 
-fn browsers_summary(b: &kidwarden_core::protocol::BrowsersStatus) -> String {
+fn browsers_summary(b: &kidwarden_core::protocol::BrowsersStatus) -> Text {
     match (b.managed, b.wanted, &b.last_error) {
-        (false, ..) => "non géré".into(),
-        (_, false, _) => "politiques retirées (filtrage désactivé)".into(),
-        (_, true, Some(e)) => format!("en échec : {e}"),
-        (_, true, None) if b.policies.is_empty() => "aucun navigateur trouvé".into(),
+        (false, ..) => t::not_managed(),
+        (_, false, _) => t::policies_removed(),
+        (_, true, Some(e)) => t::failing(e),
+        (_, true, None) if b.policies.is_empty() => t::no_browser(),
         (_, true, None) => {
-            let n = b.policies.len();
-            format!(
-                "{n} fichier{s} de politiques{doh}",
-                s = if n < 2 { "" } else { "s" },
-                doh = if b.doh_blocked {
-                    ", DNS sur HTTPS interdit"
-                } else {
-                    ""
-                }
-            )
+            let files = t::policy_files(b.policies.len());
+            if b.doh_blocked {
+                Text::join(&[files, t::doh_blocked()], "")
+            } else {
+                files
+            }
         }
     }
 }
 
-fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> String {
+fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> Text {
     let names: Vec<&str> = r
         .engines
         .iter()
@@ -608,28 +584,28 @@ fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> String 
         })
         .collect();
     match (r.wanted, r.running, &r.last_error) {
-        (false, ..) => "aucune (filtrage désactivé ou moteurs non choisis)".into(),
-        (true, true, _) => format!("en service : {}", names.join(", ")),
-        (true, false, Some(e)) => format!("en échec : {e}"),
-        (true, false, None) => "démarrage".into(),
+        (false, ..) => t::no_redirection(),
+        (true, true, _) => t::in_service(&names.join(", ")),
+        (true, false, Some(e)) => t::failing(e),
+        (true, false, None) => t::starting(),
     }
 }
 
 fn print_dns(d: &kidwarden_core::protocol::DnsStatus) {
-    println!("résolveur        {}", dns_summary(d));
+    row(t::l_resolver(), dns_summary(d));
     if let Some(s) = &d.service {
-        println!("service          kidwarden-dnscrypt : {s}");
+        row(t::l_service(), Text::ctx("kidwarden-dnscrypt", s));
     }
-    println!("écoute           {}", d.listen.join(", "));
-    println!("règles du        {}", date(d.applied));
-    println!("bloquées         {}", d.blocked);
-    println!("permises         {}", d.allowed);
+    row(t::l_listen(), d.listen.join(", "));
+    row(t::l_rules(), date(d.applied));
+    row(t::l_blocked(), d.blocked);
+    row(t::l_allowed(), d.allowed);
     if !d.missing.is_empty() {
-        println!("non téléchargées {}", d.missing.join(", "));
+        row(t::l_missing(), d.missing.join(", "));
     }
     if d.wanted && d.responding {
         if let Some(e) = &d.last_error {
-            println!("dernier échec    {e}");
+            row(t::l_last_error(), e);
         }
     }
 }
@@ -638,15 +614,16 @@ fn ask_retry() -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
     }
-    eprint!("Reprendre la modification ? [O/n] ");
+    eprint!("{}", t::retry_question());
     let mut answer = String::new();
     let _ = std::io::stdin().read_line(&mut answer);
-    !matches!(answer.trim(), "n" | "N" | "non")
+    // « n », « non », « no » : non dans les quatre langues
+    !answer.trim().starts_with(['n', 'N'])
 }
 
-fn mode_name(m: Mode) -> &'static str {
+fn mode_name(m: Mode) -> Text {
     match m {
-        Mode::Blacklist => "liste noire",
-        Mode::Whitelist => "liste blanche",
+        Mode::Blacklist => t::blacklist(),
+        Mode::Whitelist => t::whitelist(),
     }
 }

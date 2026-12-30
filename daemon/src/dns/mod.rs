@@ -10,7 +10,9 @@ mod render;
 mod systemd;
 
 use crate::server::Shared;
+use crate::texts as t;
 use kidwarden_core::config::Config;
+use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::Index;
 use kidwarden_core::protocol::DnsStatus;
 use md5::{Digest, Md5};
@@ -146,8 +148,8 @@ impl Dns {
         }
     }
 
-    fn fail(&self, e: String) {
-        eprintln!("dns : {e}");
+    fn fail(&self, e: Text) {
+        eprintln!("{}", e.context("dns"));
         let mut s = self.lock();
         s.status.last_error = Some(e);
         s.retry_at = crate::lists::now() + RETRY_AFTER;
@@ -196,9 +198,9 @@ impl Dns {
         }
 
         let ready = match (index, gen_dir) {
-            _ if !config.filtering.enabled => Err("filtrage désactivé"),
+            _ if !config.filtering.enabled => Err(t::filtering_disabled()),
             (Some(i), Some(g)) => Ok((i, g)),
-            _ => Err("listes de filtrage pas encore téléchargées"),
+            _ => Err(t::lists_not_downloaded()),
         };
         let (index, gen_dir) = match ready {
             Ok(r) => r,
@@ -206,13 +208,13 @@ impl Dns {
                 {
                     let mut s = self.lock();
                     s.status.wanted = false;
-                    s.status.reason = Some(reason.to_owned());
+                    s.status.reason = Some(reason.clone());
                     s.status.responding = false;
                 }
                 if let Some(svc) = &self.service {
                     if matches!(svc.state().await.as_deref(), Ok("active" | "activating")) {
                         match svc.stop().await {
-                            Ok(()) => eprintln!("dns : résolveur arrêté ({reason})"),
+                            Ok(()) => eprintln!("{}", t::resolver_stopped(&reason)),
                             Err(e) => self.fail(e),
                         }
                     }
@@ -249,20 +251,17 @@ impl Dns {
             let w = match written {
                 Ok(Ok(w)) => w,
                 Ok(Err(e)) => {
-                    self.fail(format!("{} : {e}", self.dir.display()));
+                    self.fail(Text::ctx(self.dir.display(), e));
                     return Some(input);
                 }
                 Err(e) => {
-                    self.fail(format!("préparation des règles : {e}"));
+                    self.fail(t::preparing_rules().colon(e));
                     return Some(input);
                 }
             };
-            eprintln!(
-                "dns : règles préparées ({} bloquées, {} permises)",
-                w.blocked, w.allowed
-            );
+            eprintln!("{}", t::rules_ready(w.blocked, w.allowed));
             for m in &w.missing {
-                eprintln!("dns : catégorie « {m} » choisie mais absente des listes");
+                eprintln!("{}", t::category_missing(m));
             }
             let applied = Applied {
                 fingerprint: fp,
@@ -313,7 +312,7 @@ impl Dns {
     /// (Re)démarre le service et attend qu'il réponde.
     async fn launch(&self, svc: &Service, restart: bool) {
         if !installed() {
-            return self.fail("dnscrypt-proxy n'est pas installé".into());
+            return self.fail(t::dnscrypt_missing());
         }
         let started = if restart {
             svc.restart().await
@@ -334,10 +333,11 @@ impl Dns {
         };
         match ready {
             Ok(()) => {
-                eprintln!(
-                    "dns : résolveur {}",
-                    if restart { "redémarré" } else { "démarré" }
-                );
+                if restart {
+                    eprintln!("{}", t::resolver_restarted());
+                } else {
+                    eprintln!("{}", t::resolver_started());
+                }
                 let mut s = self.lock();
                 s.status.last_error = None;
                 s.retry_at = 0;

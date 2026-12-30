@@ -1,6 +1,7 @@
 <script lang="ts">
   // Utilisation du jour d'un compte, telle que le démon la décompte.
   import { S } from "../lib/store.svelte.ts";
+  import { m } from "../lib/i18n.ts";
 
   let { name }: { name: string } = $props();
 
@@ -10,11 +11,12 @@
 
   const parts = $derived.by(() => {
     if (!t) return [];
-    const out = [`Aujourd'hui : session ${of(t.minutes, t.max_minutes)}, web ${of(t.web_minutes, t.max_web_minutes)}`];
-    if (t.admin) out.push("administrateur : jamais verrouillé");
-    else if (!t.allowed) out.push(t.locked ? "hors horaires, compte verrouillé" : "hors horaires");
-    else if (t.remaining != null) out.push(`fermeture dans ${t.remaining} min`);
-    if (t.web_blocked) out.push("navigation coupée");
+    const d = m.today;
+    const out = [d.usage(of(t.minutes, t.max_minutes), of(t.web_minutes, t.max_web_minutes))];
+    if (t.admin) out.push(d.admin);
+    else if (!t.allowed) out.push(t.locked ? d.outsideLocked : d.outside);
+    else if (t.remaining != null) out.push(d.closing(t.remaining));
+    if (t.web_blocked) out.push(d.webCut);
     return out;
   });
 </script>

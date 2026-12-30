@@ -14,36 +14,21 @@ mod safesearch;
 mod server;
 mod setup;
 mod store;
+mod texts;
 
+use kidwarden_core::i18n::Text;
 use server::Shared;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+use texts as t;
 use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{Mutex, Notify, Semaphore};
 
 /// Connexions simultanées au plus.
 const MAX_CLIENTS: usize = 64;
-
-const USAGE: &str = "usage : kidwardend [OPTIONS]
-
-  --config FICHIER     configuration (défaut /etc/kidwarden/kidwarden.toml)
-  --lists-dir DOSSIER  listes de filtrage (défaut /var/lib/kidwarden/lists)
-  --dns-dir DOSSIER    fichiers de dnscrypt-proxy (défaut /var/lib/kidwarden/dnscrypt)
-  --dns-unit SERVICE   service systemd du résolveur (défaut kidwarden-dnscrypt.service)
-  --no-dns-service     écrit les fichiers du résolveur sans piloter le service (tests)
-  --no-firewall        ne touche pas au pare-feu (tests)
-  --no-hours           n'applique pas les horaires (tests)
-  --no-browsers        ne touche pas aux navigateurs ni au magasin de certificats (tests)
-  --remove-browsers    retire les politiques des navigateurs et l'autorité, puis quitte
-  --setup              après installation : retire « resolve » de /etc/nsswitch.conf,
-                       puis quitte
-  --uninstall          avant suppression (démon arrêté) : remet le système en état, puis quitte
-  --socket CHEMIN      socket d'écoute (défaut /run/kidwarden/kidwardend.sock)
-  --no-auto-update     pas de mise à jour automatique des listes (tests)
-  --version            affiche la version";
 
 struct Args {
     config: PathBuf,
@@ -58,7 +43,7 @@ struct Args {
     allow_all: bool,
 }
 
-fn parse_args() -> Result<Args, String> {
+fn parse_args() -> Result<Args, Text> {
     let mut args = Args {
         config: kidwarden_core::DEFAULT_CONFIG.into(),
         socket: kidwarden_core::DEFAULT_SOCKET.into(),
@@ -73,14 +58,13 @@ fn parse_args() -> Result<Args, String> {
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
+        let mut value = || it.next().ok_or_else(|| t::missing_value(&a));
         match a.as_str() {
-            "--config" => args.config = it.next().ok_or("--config : fichier manquant")?.into(),
-            "--socket" => args.socket = it.next().ok_or("--socket : chemin manquant")?.into(),
-            "--lists-dir" => {
-                args.lists_dir = it.next().ok_or("--lists-dir : dossier manquant")?.into()
-            }
-            "--dns-dir" => args.dns_dir = it.next().ok_or("--dns-dir : dossier manquant")?.into(),
-            "--dns-unit" => args.dns_unit = Some(it.next().ok_or("--dns-unit : service manquant")?),
+            "--config" => args.config = value()?.into(),
+            "--socket" => args.socket = value()?.into(),
+            "--lists-dir" => args.lists_dir = value()?.into(),
+            "--dns-dir" => args.dns_dir = value()?.into(),
+            "--dns-unit" => args.dns_unit = Some(value()?),
             "--no-dns-service" => args.dns_unit = None,
             "--no-firewall" => args.firewall = false,
             "--no-hours" => args.hours = false,
@@ -91,13 +75,16 @@ fn parse_args() -> Result<Args, String> {
                 std::process::exit(0);
             }
             "--help" | "-h" => {
-                println!("{USAGE}");
+                println!("{}", t::usage());
                 std::process::exit(0);
             }
             // pour les tests : n'existe pas dans les binaires de production
             #[cfg(debug_assertions)]
             "--insecure-allow-all" => args.allow_all = true,
-            _ => return Err(format!("option inconnue « {a} »\n{USAGE}")),
+            _ => {
+                let u = t::usage();
+                return Err(t::unknown_option(&a).map(|l, s| format!("{s}\n{}", u.get(l))));
+            }
         }
     }
     Ok(args)
@@ -114,7 +101,7 @@ async fn main() {
         }
         return;
     }
-    let once: Option<fn() -> Result<(), String>> = match argv.get(1).map(String::as_str) {
+    let once: Option<fn() -> Result<(), Text>> = match argv.get(1).map(String::as_str) {
         Some("--setup") if argv.len() == 2 => Some(setup::setup),
         Some("--uninstall") if argv.len() == 2 => Some(setup::uninstall),
         _ => None,
@@ -139,33 +126,33 @@ async fn main() {
     }
 }
 
-async fn run() -> Result<(), String> {
+async fn run() -> Result<(), Text> {
     let args = parse_args()?;
-    let store = store::Store::open(args.config.clone())
-        .map_err(|e| format!("{} : {e}", args.config.display()))?;
+    let store =
+        store::Store::open(args.config.clone()).map_err(|e| Text::ctx(args.config.display(), e))?;
     if let Some(e) = store.error() {
-        eprintln!("configuration invalide, valeurs par défaut en attendant : {e}");
+        eprintln!("{}", t::config_invalid_defaults().colon_text(e));
     }
     if args.allow_all {
-        eprintln!("ATTENTION : --insecure-allow-all, toute connexion est autorisée");
+        eprintln!("{}", t::allow_all_warning());
     }
 
     if let Some(dir) = args.socket.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{} : {e}", dir.display()))?;
+        std::fs::create_dir_all(dir).map_err(|e| Text::ctx(dir.display(), e))?;
     }
     let _ = std::fs::remove_file(&args.socket);
     let listener =
-        UnixListener::bind(&args.socket).map_err(|e| format!("{} : {e}", args.socket.display()))?;
+        UnixListener::bind(&args.socket).map_err(|e| Text::ctx(args.socket.display(), e))?;
     // tout le monde peut se connecter : chaque opération sensible demande polkit
     std::fs::set_permissions(&args.socket, std::fs::Permissions::from_mode(0o666))
-        .map_err(|e| format!("{} : {e}", args.socket.display()))?;
+        .map_err(|e| Text::ctx(args.socket.display(), e))?;
 
     // prévient le résolveur quand de nouvelles listes sont en service
     let kick = Arc::new(Notify::new());
     let lists = lists::Lists::open(args.lists_dir.clone(), kick.clone())
-        .map_err(|e| format!("{} : {e}", args.lists_dir.display()))?;
+        .map_err(|e| Text::ctx(args.lists_dir.display(), e))?;
     let dns = dns::Dns::open(args.dns_dir.clone(), args.dns_unit.clone(), kick)
-        .map_err(|e| format!("{} : {e}", args.dns_dir.display()))?;
+        .map_err(|e| Text::ctx(args.dns_dir.display(), e))?;
     let hours = hours::Hours::open(hours::DEFAULT_FILE.into(), args.hours);
     let browsers = browsers::Browsers::new(browsers::DEFAULT_DIR.into(), args.browsers);
     let shared = Arc::new(Shared {
@@ -186,13 +173,15 @@ async fn run() -> Result<(), String> {
     tokio::spawn(hours.run(shared.clone()));
     tokio::spawn(browsers.run(shared.clone()));
     let slots = Arc::new(Semaphore::new(MAX_CLIENTS));
-    let mut term = signal(SignalKind::terminate()).map_err(|e| e.to_string())?;
-    let mut int = signal(SignalKind::interrupt()).map_err(|e| e.to_string())?;
+    let mut term = signal(SignalKind::terminate()).map_err(|e| Text::raw(e.to_string()))?;
+    let mut int = signal(SignalKind::interrupt()).map_err(|e| Text::raw(e.to_string()))?;
     eprintln!(
-        "kidwardend {} prêt : {}, configuration {}",
-        env!("CARGO_PKG_VERSION"),
-        args.socket.display(),
-        args.config.display()
+        "{}",
+        t::ready(
+            env!("CARGO_PKG_VERSION"),
+            &args.socket.display().to_string(),
+            &args.config.display().to_string()
+        )
     );
 
     loop {
@@ -200,7 +189,7 @@ async fn run() -> Result<(), String> {
             accepted = listener.accept() => {
                 let Ok((stream, _)) = accepted else { continue };
                 let Ok(permit) = slots.clone().try_acquire_owned() else {
-                    eprintln!("trop de connexions : client refusé");
+                    eprintln!("{}", t::too_many_clients());
                     continue;
                 };
                 let shared = shared.clone();
@@ -214,7 +203,7 @@ async fn run() -> Result<(), String> {
         }
     }
     let _ = std::fs::remove_file(&args.socket);
-    eprintln!("kidwardend arrêté");
+    eprintln!("{}", t::stopped());
     Ok(())
 }
 

@@ -1,7 +1,9 @@
 //! La configuration en mémoire et son fichier : lecture, relecture après une
 //! modification à la main, enregistrement atomique.
 
-use kidwarden_core::config::{Config, Context, Issue};
+use crate::texts as t;
+use kidwarden_core::config::{Config, Context};
+use kidwarden_core::i18n::Text;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -16,7 +18,7 @@ pub struct Store {
     /// Date et taille du fichier lors de la dernière lecture ou écriture.
     stamp: Option<(SystemTime, u64)>,
     /// Le fichier n'est pas valable : on garde la configuration précédente.
-    error: Option<String>,
+    error: Option<Text>,
 }
 
 fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
@@ -25,9 +27,9 @@ fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
 }
 
 /// Lit et vérifie un fichier (sans vérifier l'existence des comptes).
-fn read(path: &Path) -> Result<Config, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut config = Config::from_toml(&text)?;
+fn read(path: &Path) -> Result<Config, Text> {
+    let text = fs::read_to_string(path).map_err(|e| Text::ctx(path.display(), e))?;
+    let mut config = Config::from_toml(&text).map_err(Text::raw)?;
     config.normalize();
     // catégories : nom bien formé seulement (les listes téléchargées peuvent en
     // ajouter qui ne sont pas dans le catalogue intégré)
@@ -35,11 +37,8 @@ fn read(path: &Path) -> Result<Config, String> {
     if issues.is_empty() {
         Ok(config)
     } else {
-        Err(issues
-            .iter()
-            .map(Issue::to_string)
-            .collect::<Vec<_>>()
-            .join(" ; "))
+        let parts: Vec<Text> = issues.iter().map(|i| i.message.context(&i.path)).collect();
+        Err(Text::join(&parts, " ; "))
     }
 }
 
@@ -81,11 +80,11 @@ impl Store {
                     self.revision += 1;
                 }
                 if self.error.take().is_some() {
-                    eprintln!("configuration relue, de nouveau valable");
+                    eprintln!("{}", t::config_valid_again());
                 }
             }
             Err(e) => {
-                eprintln!("configuration modifiée mais invalide, version précédente gardée : {e}");
+                eprintln!("{}", t::config_invalid_kept().colon_text(&e));
                 self.error = Some(e);
             }
         }
@@ -99,8 +98,8 @@ impl Store {
         self.revision
     }
 
-    pub fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+    pub fn error(&self) -> Option<&Text> {
+        self.error.as_ref()
     }
 
     pub fn path(&self) -> &Path {
@@ -198,7 +197,7 @@ mod tests {
         .unwrap();
         s.refresh();
         assert_eq!(s.revision(), 3);
-        assert!(s.error().unwrap().contains("n'importe"));
+        assert!(s.error().unwrap().fr.contains("n'importe"));
         assert!(!s.config().filtering.enabled);
 
         // un démarrage sur un fichier invalide ne l'écrase pas

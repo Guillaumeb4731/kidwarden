@@ -17,7 +17,9 @@ mod system;
 pub use system::notify_child;
 
 use crate::server::Shared;
+use crate::texts as t;
 use kidwarden_core::config::Config;
+use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{HoursStatus, UserTime};
 use kidwarden_core::schedule::{DAY_MINUTES, DayLimits, Time};
 use serde::{Deserialize, Serialize};
@@ -81,14 +83,6 @@ pub fn decide(day: &DayLimits, used: Used, t: Time) -> Decision {
     }
 }
 
-fn plural(n: u16, word: &str) -> String {
-    if n > 1 {
-        format!("{n} {word}s")
-    } else {
-        format!("{n} {word}")
-    }
-}
-
 /// Un compte qui a des horaires, tel que le système le connaît.
 struct Account {
     name: String,
@@ -102,7 +96,7 @@ enum Action {
     Lock(String),
     Unlock(String),
     Terminate(String, u32),
-    Notify(u32, u32, String),
+    Notify(u32, u32, Text),
 }
 
 pub struct Hours {
@@ -187,11 +181,11 @@ impl Hours {
         }
     }
 
-    fn accounts(config: &Config) -> Result<Vec<Account>, String> {
+    fn accounts(config: &Config) -> Result<Vec<Account>, Text> {
         if !config.time_limits.enabled {
             return Ok(Vec::new());
         }
-        let passwd = fs::read_to_string("/etc/passwd").map_err(|e| format!("/etc/passwd : {e}"))?;
+        let passwd = fs::read_to_string("/etc/passwd").map_err(|e| Text::ctx("/etc/passwd", e))?;
         let group = fs::read_to_string("/etc/group").unwrap_or_default();
         let admins = system::administrators(&group, &passwd);
         let gids = gids(&passwd);
@@ -282,7 +276,7 @@ impl Hours {
                     web_blocked.push(a.uid);
                 }
                 if session {
-                    let mut warn = |kind: &'static str, value: u16, text: String| {
+                    let mut warn = |kind: &'static str, value: u16, text: Text| {
                         let key = (a.name.clone(), kind);
                         if st.warned.get(&key) != Some(&value) {
                             st.warned.insert(key, value);
@@ -290,23 +284,13 @@ impl Hours {
                         }
                     };
                     if let Some(r) = d.remaining.filter(|r| d.allowed && WARN_AT.contains(r)) {
-                        warn(
-                            "session",
-                            r,
-                            format!("Ta session sera fermée dans {}.", plural(r, "minute")),
-                        );
+                        warn("session", r, t::session_closing(r));
                     }
                     match d.web_left {
-                        Some(0) => warn(
-                            "web",
-                            0,
-                            "Ton temps de navigation est épuisé pour aujourd'hui.".into(),
-                        ),
-                        Some(w) if WARN_AT.contains(&w) && w != 2 => warn(
-                            "web",
-                            w,
-                            format!("Il te reste {} de navigation.", plural(w, "minute")),
-                        ),
+                        Some(0) => warn("web", 0, t::web_time_over()),
+                        Some(w) if WARN_AT.contains(&w) && w != 2 => {
+                            warn("web", w, t::web_time_left(w))
+                        }
                         _ => {}
                     }
                 }
@@ -341,20 +325,20 @@ impl Hours {
             match action {
                 Action::Lock(name) => match system::set_locked(&name, true).await {
                     Ok(()) => {
-                        eprintln!("horaires : compte {name} verrouillé");
+                        eprintln!("{}", t::hours_locked(&name));
                         self.lock().saved.locked.insert(name);
                     }
                     Err(e) => self.fail(e),
                 },
                 Action::Unlock(name) => match system::set_locked(&name, false).await {
                     Ok(()) => {
-                        eprintln!("horaires : compte {name} déverrouillé");
+                        eprintln!("{}", t::hours_unlocked(&name));
                         self.lock().saved.locked.remove(&name);
                     }
                     Err(e) => self.fail(e),
                 },
                 Action::Terminate(name, uid) => match system::terminate(uid).await {
-                    Ok(()) => eprintln!("horaires : session de {name} fermée"),
+                    Ok(()) => eprintln!("{}", t::hours_session_closed(&name)),
                     Err(e) => self.fail(e),
                 },
                 Action::Notify(uid, gid, text) => system::notify(uid, gid, "KidWarden", &text),
@@ -374,8 +358,8 @@ impl Hours {
         }
     }
 
-    fn fail(&self, e: String) {
-        eprintln!("horaires : {e}");
+    fn fail(&self, e: Text) {
+        eprintln!("{}", e.context(t::hours()));
         self.lock().status.last_error = Some(e);
     }
 
@@ -383,7 +367,7 @@ impl Hours {
         let text = serde_json::to_vec_pretty(&self.lock().saved).expect("sérialisable");
         let tmp = self.path.with_extension("json.tmp");
         if let Err(e) = fs::write(&tmp, text).and_then(|()| fs::rename(&tmp, &self.path)) {
-            eprintln!("horaires : {} : {e}", self.path.display());
+            eprintln!("{}", Text::ctx(self.path.display(), e).context(t::hours()));
         }
     }
 }
@@ -464,8 +448,18 @@ mod tests {
 
     #[test]
     fn pluriels() {
-        assert_eq!(plural(1, "minute"), "1 minute");
-        assert_eq!(plural(5, "minute"), "5 minutes");
+        assert_eq!(
+            t::session_closing(1).fr,
+            "Ta session sera fermée dans 1 minute."
+        );
+        assert_eq!(
+            t::web_time_left(5).en,
+            "You have 5 minutes of browsing left."
+        );
+        assert_eq!(
+            t::web_time_left(1).it,
+            "Ti restano 1 minuto di navigazione."
+        );
     }
 
     #[test]

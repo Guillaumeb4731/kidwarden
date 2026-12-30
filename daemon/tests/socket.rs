@@ -107,7 +107,7 @@ async fn sans_autorisation_la_configuration_est_refusee() {
     assert!(!st.lists.running);
     assert!(!st.dns.wanted);
     assert_eq!(
-        st.dns.reason.as_deref(),
+        st.dns.reason.as_ref().map(|r| r.fr.as_str()),
         Some("listes de filtrage pas encore téléchargées")
     );
     assert_eq!(st.dns.service, None, "service non piloté");

@@ -7,6 +7,7 @@
   // Le texte saisi est gardé tel quel, même faux, jusqu'à « Enregistrer » ou « Annuler ».
   import { S } from "../lib/store.svelte.ts";
   import type { Parser } from "../lib/parse.ts";
+  import { m } from "../lib/i18n.ts";
   import type { HTMLInputAttributes } from "svelte/elements";
 
   // T est déduit de « parse » : onvalue reçoit forcément le bon type
@@ -26,7 +27,7 @@
 
   function oninput() {
     // badInput : le navigateur cache le texte d'un champ numérique illisible, comme « - »
-    const r = el.validity.badInput ? { error: "Nombre illisible" } : parse(el.value);
+    const r = el.validity.badInput ? { error: m.parse.unreadable } : parse(el.value);
     S.drafts[id] = { text: el.value, error: r.error };
     if (r.error === undefined) onvalue(r.value);
   }

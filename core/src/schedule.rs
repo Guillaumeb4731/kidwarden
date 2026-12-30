@@ -1,5 +1,7 @@
 //! Horaires d'accès : plages « HH:MM-HH:MM » et limites de temps par jour.
 
+use crate::i18n::Text;
+use crate::texts;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::fmt;
 
@@ -91,11 +93,7 @@ impl Serialize for Range {
 impl<'de> Deserialize<'de> for Range {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        Range::parse(&s).ok_or_else(|| {
-            de::Error::custom(format!(
-                "plage horaire « {s} » invalide : attendu HH:MM-HH:MM, le début avant la fin"
-            ))
-        })
+        Range::parse(&s).ok_or_else(|| de::Error::custom(crate::texts::bad_range(&s)))
     }
 }
 
@@ -124,32 +122,27 @@ impl DayLimits {
         self.hours.is_empty() || self.hours.iter().any(|r| r.contains(t))
     }
 
-    /// Problèmes de la journée, en français.
-    pub fn check(&self) -> Vec<String> {
+    /// Problèmes de la journée.
+    pub fn check(&self) -> Vec<Text> {
         let mut out = Vec::new();
         for (name, v) in [("minutes", self.minutes), ("web_minutes", self.web_minutes)] {
             if let Some(v) = v {
                 if v == 0 || v > DAY_MINUTES {
-                    out.push(format!("{name} : {v} hors de 1 à {DAY_MINUTES}"));
+                    out.push(texts::minutes_out_of_range(name, v, DAY_MINUTES));
                 }
             }
         }
         if let (Some(pc), Some(web)) = (self.minutes, self.web_minutes) {
             if web > pc {
-                out.push(format!(
-                    "le temps web ({web} min) dépasse le temps de session ({pc} min)"
-                ));
+                out.push(texts::web_over_session(web, pc));
             }
         }
         if self.hours.len() > MAX_RANGES {
-            out.push(format!("au plus {MAX_RANGES} plages horaires par jour"));
+            out.push(texts::too_many_ranges(MAX_RANGES));
         }
         for w in self.hours.windows(2) {
             if w[1].start <= w[0].end {
-                out.push(format!(
-                    "les plages {} et {} se chevauchent ou ne sont pas dans l'ordre",
-                    w[0], w[1]
-                ));
+                out.push(texts::ranges_overlap(&w[0].to_string(), &w[1].to_string()));
             }
         }
         out

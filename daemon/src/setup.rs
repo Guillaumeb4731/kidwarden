@@ -10,6 +10,8 @@
 //!   nftables, arrête le résolveur et déverrouille les comptes verrouillés par les
 //!   horaires.
 
+use crate::texts as t;
+use kidwarden_core::i18n::Text;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
@@ -91,8 +93,8 @@ fn save_state(path: &Path, s: &State) -> io::Result<()> {
     fs::write(path, serde_json::to_vec_pretty(s).expect("sérialisable"))
 }
 
-fn nsswitch_setup(nsswitch: &Path, state: &Path) -> Result<Option<String>, String> {
-    let text = fs::read_to_string(nsswitch).map_err(|e| format!("{} : {e}", nsswitch.display()))?;
+fn nsswitch_setup(nsswitch: &Path, state: &Path) -> Result<Option<String>, Text> {
+    let text = fs::read_to_string(nsswitch).map_err(|e| Text::ctx(nsswitch.display(), e))?;
     let Some(line) = text.lines().find(|l| l.starts_with("hosts:")) else {
         return Ok(None);
     };
@@ -105,55 +107,54 @@ fn nsswitch_setup(nsswitch: &Path, state: &Path) -> Result<Option<String>, Strin
         st.nsswitch_original = Some(line.to_owned());
     }
     st.nsswitch_written = Some(new.clone());
-    save_state(state, &st).map_err(|e| format!("{} : {e}", state.display()))?;
-    replace_line(nsswitch, line, &new).map_err(|e| format!("{} : {e}", nsswitch.display()))?;
+    save_state(state, &st).map_err(|e| Text::ctx(state.display(), e))?;
+    replace_line(nsswitch, line, &new).map_err(|e| Text::ctx(nsswitch.display(), e))?;
     Ok(Some(new))
 }
 
-fn nsswitch_restore(nsswitch: &Path, state: &Path) -> Result<bool, String> {
+fn nsswitch_restore(nsswitch: &Path, state: &Path) -> Result<bool, Text> {
     let st = load_state(state);
     let (Some(orig), Some(written)) = (st.nsswitch_original, st.nsswitch_written) else {
         return Ok(false);
     };
     // modifiée depuis par l'administrateur : on la laisse
-    let done = replace_line(nsswitch, &written, &orig)
-        .map_err(|e| format!("{} : {e}", nsswitch.display()))?;
+    let done =
+        replace_line(nsswitch, &written, &orig).map_err(|e| Text::ctx(nsswitch.display(), e))?;
     let _ = fs::remove_file(state);
     Ok(done)
 }
 
-pub fn setup() -> Result<(), String> {
+pub fn setup() -> Result<(), Text> {
     let mut errors = Vec::new();
     match nsswitch_setup(Path::new(NSSWITCH), Path::new(STATE)) {
-        Ok(Some(line)) => println!("{NSSWITCH} : « resolve » retiré ({line})"),
+        Ok(Some(line)) => println!("{}", t::resolve_removed(NSSWITCH, &line)),
         Ok(None) => {}
         Err(e) => errors.push(e),
     }
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(errors.join("\n"))
+        Err(Text::join(&errors, "\n"))
     }
 }
 
-fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
+fn run(cmd: &str, args: &[&str]) -> Result<(), Text> {
     let path = ["/usr/sbin", "/usr/bin", "/sbin", "/bin"]
         .iter()
         .map(|d| Path::new(d).join(cmd))
         .find(|p| p.is_file())
-        .ok_or_else(|| format!("{cmd} introuvable"))?;
+        .ok_or_else(|| t::command_not_found(cmd))?;
     let out = Command::new(path)
         .args(args)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("{cmd} : {e}"))?;
+        .map_err(|e| Text::ctx(cmd, e))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!(
-            "{cmd} {} : {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
+        Err(Text::ctx(
+            format!("{cmd} {}", args.join(" ")),
+            String::from_utf8_lossy(&out.stderr).trim(),
         ))
     }
 }
@@ -172,11 +173,11 @@ fn locked_accounts(hours: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub fn uninstall() -> Result<(), String> {
+pub fn uninstall() -> Result<(), Text> {
     let mut errors = Vec::new();
     for name in locked_accounts(Path::new(crate::hours::DEFAULT_FILE)) {
         match run("usermod", &["-U", &name]) {
-            Ok(()) => println!("compte {name} déverrouillé"),
+            Ok(()) => println!("{}", t::account_unlocked(&name)),
             Err(e) => errors.push(e),
         }
     }
@@ -184,7 +185,7 @@ pub fn uninstall() -> Result<(), String> {
     // table absente : rien à faire
     if run("nft", &["list", "table", "inet", "kidwarden"]).is_ok() {
         match run("nft", &["delete", "table", "inet", "kidwarden"]) {
-            Ok(()) => println!("table nftables inet kidwarden retirée"),
+            Ok(()) => println!("{}", t::table_removed()),
             Err(e) => errors.push(e),
         }
     }
@@ -193,14 +194,14 @@ pub fn uninstall() -> Result<(), String> {
         errors.push(e);
     }
     match nsswitch_restore(Path::new(NSSWITCH), Path::new(STATE)) {
-        Ok(true) => println!("{NSSWITCH} : ligne « hosts » d'origine remise"),
+        Ok(true) => println!("{}", t::hosts_restored(NSSWITCH)),
         Ok(false) => {}
         Err(e) => errors.push(e),
     }
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(errors.join("\n"))
+        Err(Text::join(&errors, "\n"))
     }
 }
 

@@ -17,8 +17,10 @@ mod firefox;
 mod trust;
 
 use crate::server::Shared;
+use crate::texts as t;
 use ca::write_atomic;
 use kidwarden_core::config::Config;
+use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::BrowsersStatus;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -133,11 +135,11 @@ impl Browsers {
             .await
             .unwrap_or_else(|e| BrowsersStatus {
                 managed: true,
-                last_error: Some(format!("navigateurs : {e}")),
+                last_error: Some(Text::raw(e.to_string())),
                 ..BrowsersStatus::default()
             });
             if let Some(e) = &status.last_error {
-                eprintln!("navigateurs : {e}");
+                eprintln!("{}", e.context(t::browsers()));
             }
             *self.status.lock().unwrap_or_else(|e| e.into_inner()) = status;
             // pages de recherche sécurisée, avec l'autorité tout juste vérifiée
@@ -156,7 +158,7 @@ impl Browsers {
 }
 
 /// Retire tout ce que le démon a posé (désinstallation).
-pub fn remove_all(dir: &Path) -> Result<(), String> {
+pub fn remove_all(dir: &Path) -> Result<(), Text> {
     let s = sync(dir, Path::new("/"), None, crate::lists::now());
     s.last_error.map_or(Ok(()), Err)
 }
@@ -187,7 +189,7 @@ fn shown(root: &Path, p: &Path) -> String {
 
 /// Met les navigateurs en accord avec `config` ; `None` : retire tout.
 fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersStatus {
-    let mut errors: Vec<String> = Vec::new();
+    let mut errors: Vec<Text> = Vec::new();
     let mut a = load(dir);
     let mut status = BrowsersStatus {
         managed: true,
@@ -198,7 +200,7 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
     // autorité et magasin du système
     let ca = config.and_then(|_| {
         ca::ensure(&dir.join("ca"), now as i64)
-            .map_err(|e| errors.push(format!("autorité de certification : {e}")))
+            .map_err(|e| errors.push(t::authority().colon(e)))
             .ok()
     });
     match (&ca, a.trust.clone()) {
@@ -238,14 +240,14 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
                 a.firefox.push(st);
             }
             Err(e) => {
-                errors.push(format!("{} : {e}", shown(root, &t.policies)));
+                errors.push(Text::ctx(shown(root, &t.policies), e));
                 a.firefox.extend(prev);
             }
         }
     }
     for st in old {
         if let Err(e) = firefox::remove(&st, None) {
-            errors.push(format!("{} : {e}", shown(root, &st.path)));
+            errors.push(Text::ctx(shown(root, &st.path), e));
             a.firefox.push(st);
         }
     }
@@ -272,10 +274,10 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
                 .and_then(|()| write_atomic(&file, text, 0o644));
             match r {
                 Ok(()) => {
-                    eprintln!("navigateurs : {} mis à jour", shown(root, &file));
+                    eprintln!("{}", t::browsers_updated(&shown(root, &file)));
                     written.push(file);
                 }
-                Err(e) => errors.push(format!("{} : {e}", shown(root, &file))),
+                Err(e) => errors.push(Text::ctx(shown(root, &file), e)),
             }
         }
     }
@@ -284,10 +286,10 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
             continue;
         }
         match fs::remove_file(&f) {
-            Ok(()) => eprintln!("navigateurs : {} retiré", shown(root, &f)),
+            Ok(()) => eprintln!("{}", t::browsers_removed(&shown(root, &f))),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => {
-                errors.push(format!("{} : {e}", shown(root, &f)));
+                errors.push(Text::ctx(shown(root, &f), e));
                 written.push(f);
             }
         }
@@ -308,17 +310,17 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
     }
 
     if let Err(e) = save(dir, &a) {
-        errors.push(format!("{} : {e}", dir.join(APPLIED).display()));
+        errors.push(Text::ctx(dir.join(APPLIED).display(), e));
     }
     status.doh_blocked = firefox_doh || chromium_doh;
     status.applied = Some(now);
     status.warnings = UNREACHED
         .iter()
         .filter(|(p, _)| config.is_some() && root.join(p).exists())
-        .map(|(_, name)| format!("{name} : les politiques du système ne s'y appliquent pas"))
+        .map(|(_, name)| t::not_reached(name))
         .collect();
     status.warnings.dedup();
-    status.last_error = (!errors.is_empty()).then(|| errors.join(" ; "));
+    status.last_error = (!errors.is_empty()).then(|| Text::join(&errors, " ; "));
     status
 }
 

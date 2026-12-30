@@ -2,6 +2,7 @@
   // Charpente : écran d'attente, ou menu + page + barre d'enregistrement.
   import type { Component } from "svelte";
   import { S, start, refreshStatus } from "./lib/store.svelte.ts";
+  import { m } from "./lib/i18n.ts";
   import Gate from "./components/Gate.svelte";
   import SaveBar from "./components/SaveBar.svelte";
   import Status from "./pages/Status.svelte";
@@ -12,12 +13,12 @@
   import Updates from "./pages/Updates.svelte";
 
   const PAGES: Record<string, [title: string, page: Component]> = {
-    "etat": ["État", Status],
-    "categories": ["Catégories", Categories],
-    "domaines": ["Domaines", Domains],
-    "recherche": ["Recherche sécurisée", Search],
-    "comptes": ["Comptes et horaires", Accounts],
-    "mises-a-jour": ["Mises à jour", Updates],
+    "etat": [m.pages.status, Status],
+    "categories": [m.pages.categories, Categories],
+    "domaines": [m.pages.domains, Domains],
+    "recherche": [m.pages.search, Search],
+    "comptes": [m.pages.accounts, Accounts],
+    "mises-a-jour": [m.pages.updates, Updates],
   };
 
   let hash = $state(location.hash.slice(1));
@@ -56,7 +57,7 @@
       {#each Object.entries(PAGES) as [id, [title]] (id)}
         <a href="#{id}" class={{ active: id === page }}>{title}</a>
       {/each}
-      <div class="side-foot">kidwardend {S.status.daemon_version} · révision {S.revision}</div>
+      <div class="side-foot">kidwardend {S.status.daemon_version} · {m.revision(S.revision)}</div>
     </nav>
     <main class="page"><Page /></main>
   </div>

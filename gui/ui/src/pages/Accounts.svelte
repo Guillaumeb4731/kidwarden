@@ -1,6 +1,7 @@
 <script lang="ts">
   // Page « Comptes et horaires » : liste des comptes à gauche, réglages à droite.
   import { S } from "../lib/store.svelte.ts";
+  import { m } from "../lib/i18n.ts";
   import type { UserConfig } from "../lib/types.ts";
   import Switch from "../components/Switch.svelte";
   import UserEditor from "../components/UserEditor.svelte";
@@ -13,14 +14,14 @@
   const tags = (u?: UserConfig) => [u?.time_limits && "⏱", u?.privileged && "★"].filter(Boolean).join(" ");
 </script>
 
-<h1>Comptes et horaires</h1>
-<p class="lead">Réglages par compte. ⏱ : horaires limités. ★ : privilégié.</p>
+<h1>{m.pages.accounts}</h1>
+<p class="lead">{m.accounts.lead}</p>
 
 <div class="card">
   <div class="stack">
-    <Switch label="Horaires et temps maximum" hint="appliqués aux comptes où « Limiter » est activé"
+    <Switch label={m.accounts.hours} hint={m.accounts.hoursHint}
       bind:checked={S.config.time_limits.enabled} />
-    <Switch label="Comptes privilégiés" hint="les comptes marqués « privilégié » ne sont pas filtrés"
+    <Switch label={m.accounts.privileged} hint={m.accounts.privilegedHint}
       bind:checked={S.config.privileged.enabled} />
   </div>
 </div>
@@ -30,7 +31,7 @@
     <div class="account-list">
       {#each names as name (name)}
         <button class={{ active: name === selected }} onclick={() => (S.selectedUser = name)}>
-          <span>{name}{#if !existing.has(name)}<span class="muted small">{" (absent)"}</span>{/if}</span>
+          <span>{name}{#if !existing.has(name)}<span class="muted small">{m.accounts.absent}</span>{/if}</span>
           <span class="muted">{tags(S.config.users[name])}</span>
         </button>
       {/each}
@@ -40,5 +41,5 @@
     {/key}
   </div>
 {:else}
-  <p class="muted">Aucun compte utilisateur trouvé.</p>
+  <p class="muted">{m.accounts.none}</p>
 {/if}
