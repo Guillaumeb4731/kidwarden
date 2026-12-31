@@ -3,6 +3,8 @@
   import { S } from "../lib/store.svelte.ts";
   import { m } from "../lib/i18n.ts";
   import type { UserConfig } from "../lib/types.ts";
+  import { addresses } from "../lib/parse.ts";
+  import Field from "../components/Field.svelte";
   import Switch from "../components/Switch.svelte";
   import UserEditor from "../components/UserEditor.svelte";
 
@@ -42,4 +44,15 @@
   </div>
 {:else}
   <p class="muted">{m.accounts.none}</p>
+{/if}
+
+{#if S.config.time_limits.enabled}
+  <div class="card uncounted">
+    <h2>{m.accounts.uncounted}</h2>
+    <p class="muted small">{m.accounts.uncountedText}</p>
+    <Field id="time_limits/uncounted_addresses" multiline spellcheck="false" placeholder="192.168.1.20"
+      value={S.config.time_limits.uncounted_addresses.join("\n")} parse={addresses}
+      onvalue={(v) => (S.config.time_limits.uncounted_addresses = v)} />
+    <p class="small bad">{S.drafts["time_limits/uncounted_addresses"]?.error ?? ""}</p>
+  </div>
 {/if}

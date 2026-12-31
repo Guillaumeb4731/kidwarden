@@ -4,16 +4,19 @@
 //! partie filtrage. Pour chaque compte filtré :
 //! - ses requêtes DNS (port 53) sont renvoyées au résolveur filtrant ;
 //! - DNS-over-TLS et DNS-over-QUIC (port 853), qui le contourneraient, sont rejetés ;
-//! - les adresses IP des catégories bloquées sont rejetées ;
+//! - les adresses IP des catégories bloquées sont rejetées, sauf celles que la
+//!   configuration permet ;
 //! - en liste blanche stricte, seules les adresses données par le résolveur (voir
 //!   relay.rs) et celles de la configuration sont joignables.
+//!
+//! Les adresses bloquées de la configuration le sont pour tous les comptes.
 //!
 //! La table est rechargée d'un bloc (`nft -f -`, une transaction) et seulement
 //! quand ce qui la compose a changé.
 
 use crate::relay::{self, Gate, Relay};
 use crate::texts as t;
-use kidwarden_core::config::{Config, Mode};
+use kidwarden_core::config::{Config, Mode, parse_v4, parse_v6};
 use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::Index;
 use kidwarden_core::protocol::{FirewallStatus, SystemUser};
@@ -29,7 +32,7 @@ use std::sync::{Arc, Mutex};
 
 pub const TABLE: &str = "inet kidwarden";
 /// Change quand la façon d'écrire les règles change.
-const FORMAT: &str = "kidwarden-nft-2";
+const FORMAT: &str = "kidwarden-nft-3";
 
 /// Ce dont dépendent les règles.
 pub struct Input {
@@ -40,45 +43,55 @@ pub struct Input {
     pub v6_loopback: bool,
 }
 
+/// Adresses et réseaux.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Nets {
+    pub v4: BTreeSet<(Ipv4Addr, u8)>,
+    pub v6: BTreeSet<(Ipv6Addr, u8)>,
+}
+
+impl Nets {
+    pub fn parse(list: &[String]) -> Self {
+        Self {
+            v4: list.iter().filter_map(|a| parse_v4(a.trim())).collect(),
+            v6: list.iter().filter_map(|a| parse_v6(a.trim())).collect(),
+        }
+    }
+
+    pub fn contains(&self, addr: IpAddr) -> bool {
+        match addr {
+            IpAddr::V4(a) => self.v4.iter().any(|(net, len)| {
+                (u32::from(a) ^ u32::from(*net)).leading_zeros() >= u32::from(*len)
+            }),
+            IpAddr::V6(a) => self.v6.iter().any(|(net, len)| {
+                (u128::from(a) ^ u128::from(*net)).leading_zeros() >= u32::from(*len)
+            }),
+        }
+    }
+}
+
 /// Les règles à charger.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub uids: Vec<u32>,
     /// Comptes dont le temps de navigation est épuisé : tout le réseau coupé,
-    /// sauf la boucle locale.
+    /// sauf la boucle locale et `uncounted`.
     pub web_blocked: Vec<u32>,
-    pub v4: BTreeSet<(Ipv4Addr, u8)>,
-    pub v6: BTreeSet<(Ipv6Addr, u8)>,
+    pub uncounted: Nets,
+    /// Bloquées pour tous les comptes.
+    pub denied: Nets,
+    /// Bloquées pour les comptes filtrés (catégories), sauf celles de `allowed`.
+    pub blocked: Nets,
+    pub allowed: Nets,
     pub v6_loopback: bool,
-    /// Liste blanche stricte : `v4` et `v6` sont alors les seules adresses permises,
-    /// avec celles que donne le résolveur, au lieu des adresses rejetées.
+    /// Liste blanche stricte : seules sont joignables `allowed` et les adresses que
+    /// donne le résolveur.
     pub strict: bool,
 }
 
 /// Seules les adresses permises sont-elles joignables ?
 fn strict(config: &Config) -> bool {
     config.filtering.mode == Mode::Whitelist && config.filtering.strict_whitelist
-}
-
-fn parse_v4(s: &str) -> Option<(Ipv4Addr, u8)> {
-    let (a, len) = s.split_once('/').unwrap_or((s, "32"));
-    let len: u8 = len.parse().ok().filter(|l| (1..=32).contains(l))?;
-    let mask = u32::MAX.checked_shl(32 - u32::from(len)).unwrap_or(0);
-    let net = Ipv4Addr::from(u32::from(a.parse::<Ipv4Addr>().ok()?) & mask);
-    // jamais la boucle locale (le résolveur y écoute) : ni dedans, ni par-dessus
-    let lo = 0x7f00_0000;
-    let touches_lo = u32::from(net) >> 24 == 127 || lo & mask == u32::from(net);
-    (!touches_lo && !net.is_unspecified()).then_some((net, len))
-}
-
-fn parse_v6(s: &str) -> Option<(Ipv6Addr, u8)> {
-    let (a, len) = s.split_once('/').unwrap_or((s, "128"));
-    let len: u8 = len.parse().ok().filter(|l| (1..=128).contains(l))?;
-    let mask = u128::MAX.checked_shl(128 - u32::from(len)).unwrap_or(0);
-    let net = Ipv6Addr::from(u128::from(a.parse::<Ipv6Addr>().ok()?) & mask);
-    let lo = Ipv6Addr::LOCALHOST;
-    let covers_lo = u128::from(lo) & mask == u128::from(net);
-    (!covers_lo && !net.is_unspecified()).then_some((net, len))
 }
 
 /// Comptes filtrés : tous les comptes humains, sauf les privilégiés quand les
@@ -97,17 +110,24 @@ pub fn filtered(config: &Config, users: &[SystemUser]) -> Vec<SystemUser> {
 /// blanche stricte. En liste blanche simple, le résolveur bloque déjà tout nom non
 /// permis et les adresses restent libres.
 pub fn plan(input: &Input, uids: Vec<u32>) -> std::io::Result<Plan> {
+    let f = &input.config.filtering;
     let mut p = Plan {
         uids,
+        denied: Nets::parse(&f.blocked_addresses),
+        allowed: Nets::parse(&f.allowed_addresses),
         v6_loopback: input.v6_loopback,
         strict: strict(&input.config),
         ..Plan::default()
     };
-    let f = &input.config.filtering;
     let categories: &[String] = match f.mode {
         Mode::Blacklist => &f.blacklist,
         Mode::Whitelist if p.strict => &f.whitelist,
         Mode::Whitelist => &[],
+    };
+    let nets = if p.strict {
+        &mut p.allowed
+    } else {
+        &mut p.blocked
     };
     for c in categories {
         if !input.index.categories.iter().any(|i| i.name == *c) {
@@ -115,15 +135,11 @@ pub fn plan(input: &Input, uids: Vec<u32>) -> std::io::Result<Plan> {
         }
         let dir = input.gen_dir.join(c);
         for line in BufReader::new(fs::File::open(dir.join("ipv4"))?).lines() {
-            p.v4.extend(parse_v4(line?.trim()));
+            nets.v4.extend(parse_v4(line?.trim()));
         }
         for line in BufReader::new(fs::File::open(dir.join("ipv6"))?).lines() {
-            p.v6.extend(parse_v6(line?.trim()));
+            nets.v6.extend(parse_v6(line?.trim()));
         }
-    }
-    if p.strict {
-        p.v4.extend(f.allowed_addresses.iter().filter_map(|a| parse_v4(a)));
-        p.v6.extend(f.allowed_addresses.iter().filter_map(|a| parse_v6(a)));
     }
     Ok(p)
 }
@@ -161,23 +177,25 @@ pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
         let _ = writeln!(s, "\t\telements = {{ {} }}", uids.join(", "));
     }
     s.push_str("\t}\n");
-    let (set_v4, set_v6) = if p.strict {
-        ("allowed_v4", "allowed_v6")
-    } else {
-        ("blocked_v4", "blocked_v6")
-    };
-    for (name, kind, els) in [
-        (set_v4, "ipv4_addr", elements(&p.v4, 32)),
-        (set_v6, "ipv6_addr", elements(&p.v6, 128)),
-    ] {
-        let _ = writeln!(
-            s,
-            "\tset {name} {{\n\t\ttype {kind}\n\t\tflags interval\n\t\tauto-merge"
-        );
-        if !els.is_empty() {
-            let _ = writeln!(s, "\t\telements = {{ {els} }}");
+    let mut sets = vec![
+        ("uncounted", &p.uncounted),
+        ("denied", &p.denied),
+        ("allowed", &p.allowed),
+    ];
+    if !p.strict {
+        sets.push(("blocked", &p.blocked));
+    }
+    for (name, nets) in sets {
+        for (version, els) in [(4, elements(&nets.v4, 32)), (6, elements(&nets.v6, 128))] {
+            let _ = writeln!(
+                s,
+                "\tset {name}_v{version} {{\n\t\ttype ipv{version}_addr\n\t\tflags interval\n\t\tauto-merge"
+            );
+            if !els.is_empty() {
+                let _ = writeln!(s, "\t\telements = {{ {els} }}");
+            }
+            s.push_str("\t}\n");
         }
-        s.push_str("\t}\n");
     }
     if p.strict {
         for (name, kind, v4) in [
@@ -201,9 +219,25 @@ pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
     s.push_str(
         "\tchain filter_output {\n\
          \t\ttype filter hook output priority filter; policy accept;\n\
+         \t\t# adresses bloquées pour tous les comptes\n\
+         \t\toifname != \"lo\" ip daddr @denied_v4 reject\n\
+         \t\toifname != \"lo\" ip6 daddr @denied_v6 reject\n\
          \t\t# temps de navigation épuisé (horaires)\n\
-         \t\tmeta skuid @web_blocked oifname != \"lo\" reject\n\
+         \t\tmeta skuid @web_blocked oifname != \"lo\" jump web_over\n\
          \t\tmeta skuid @filtered jump filtered\n\
+         \t}\n\
+         \tchain filter_input {\n\
+         \t\ttype filter hook input priority filter; policy accept;\n\
+         \t\tiifname != \"lo\" ip saddr @denied_v4 drop\n\
+         \t\tiifname != \"lo\" ip6 saddr @denied_v6 drop\n\
+         \t}\n\
+         \tchain web_over {\n\
+         \t\t# boucle locale par adresse : une requête DNS redirigée garde son interface\n\
+         \t\tip daddr 127.0.0.0/8 return\n\
+         \t\tip6 daddr ::1 return\n\
+         \t\tip daddr @uncounted_v4 return\n\
+         \t\tip6 daddr @uncounted_v6 return\n\
+         \t\treject\n\
          \t}\n\
          \tchain filtered {\n\
          \t\t# DNS-over-TLS et DNS-over-QUIC contourneraient le résolveur filtrant\n\
@@ -225,7 +259,9 @@ pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
          \t\tip6 daddr @learned_v6 accept\n\
          \t\treject\n"
     } else {
-        "\t\tip daddr @blocked_v4 reject\n\
+        "\t\tip daddr @allowed_v4 accept\n\
+         \t\tip6 daddr @allowed_v6 accept\n\
+         \t\tip daddr @blocked_v4 reject\n\
          \t\tip6 daddr @blocked_v6 reject\n"
     });
     // en liste blanche stricte, les requêtes passent par le relais
@@ -344,7 +380,12 @@ fn names_fingerprint(i: &Input) -> String {
     )
 }
 
-fn fingerprint(input: Option<&Input>, uids: &[u32], web_blocked: &[u32]) -> String {
+fn fingerprint(
+    input: Option<&Input>,
+    uids: &[u32],
+    web_blocked: &[u32],
+    uncounted: &[String],
+) -> String {
     let parts = input.map(|i| {
         (
             i.config.filtering.mode,
@@ -352,12 +393,13 @@ fn fingerprint(input: Option<&Input>, uids: &[u32], web_blocked: &[u32]) -> Stri
             (&i.index.fingerprint, i.index.created),
             &i.gen_dir,
             i.v6_loopback,
-            strict(&i.config)
-                .then(|| (names_fingerprint(i), &i.config.filtering.allowed_addresses)),
+            strict(&i.config).then(|| names_fingerprint(i)),
+            &i.config.filtering.allowed_addresses,
+            &i.config.filtering.blocked_addresses,
         )
     });
-    let data =
-        serde_json::to_vec(&(FORMAT, parts, uids, web_blocked)).expect("empreinte sérialisable");
+    let data = serde_json::to_vec(&(FORMAT, parts, uids, web_blocked, uncounted))
+        .expect("empreinte sérialisable");
     digest(&data)
 }
 
@@ -424,8 +466,16 @@ impl Firewall {
     }
 
     /// Met la table en place, ou la retire quand il n'y a ni filtrage (`None`) ni
-    /// compte sans navigation.
-    pub async fn apply(&self, input: Option<Input>, web_blocked: Vec<u32>) {
+    /// compte sans navigation. `uncounted` : adresses que ces comptes gardent.
+    pub async fn apply(
+        &self,
+        input: Option<Input>,
+        web_blocked: Vec<u32>,
+        mut uncounted: Vec<String>,
+    ) {
+        if web_blocked.is_empty() {
+            uncounted.clear();
+        }
         self.lock().status.warnings =
             warnings(&fs::read_to_string("/etc/nsswitch.conf").unwrap_or_default());
         if !self.managed {
@@ -468,7 +518,7 @@ impl Firewall {
             (Some(_), Err(e)) => return self.fail(e),
         };
         let uids: Vec<u32> = users.iter().map(|u| u.uid).collect();
-        let fp = fingerprint(input.as_ref(), &uids, &web_blocked);
+        let fp = fingerprint(input.as_ref(), &uids, &web_blocked, &uncounted);
         let same = self.lock().fingerprint.as_deref() == Some(fp.as_str());
         if same
             && tokio::task::spawn_blocking(table_exists)
@@ -484,8 +534,13 @@ impl Firewall {
                 None => Plan::default(),
             };
             p.web_blocked = web_blocked;
+            p.uncounted = Nets::parse(&uncounted);
             gate.reload(|learned| script(&p, learned))?;
-            Ok::<_, Text>((p.v4.len() as u64, p.v6.len() as u64, p.strict))
+            Ok::<_, Text>((
+                p.blocked.v4.len() as u64,
+                p.blocked.v6.len() as u64,
+                p.strict,
+            ))
         })
         .await
         .unwrap_or_else(|e| Err(Text::raw(e.to_string())));
@@ -500,8 +555,6 @@ impl Firewall {
                         t::firewall_loaded(accounts, v4, v6)
                     }
                 );
-                // en liste blanche stricte, ces adresses sont permises
-                let (v4, v6) = if strict { (0, 0) } else { (v4, v6) };
                 let mut s = self.lock();
                 s.status.active = true;
                 s.status.filtered_users = users.into_iter().map(|u| u.name).collect();
@@ -587,15 +640,15 @@ mod tests {
             v6_loopback: true,
             ..Plan::default()
         };
-        p.v4.insert(("1.2.3.4".parse().unwrap(), 32));
-        p.v4.insert(("10.0.0.0".parse().unwrap(), 8));
+        p.blocked.v4.insert(("1.2.3.4".parse().unwrap(), 32));
+        p.blocked.v4.insert(("10.0.0.0".parse().unwrap(), 8));
         let s = script(&p, &[]);
         assert!(s.starts_with("table inet kidwarden\ndelete table inet kidwarden\n"));
         assert!(s.contains("elements = { 1001, 1002 }"));
         assert!(s.contains("elements = { 1.2.3.4, 10.0.0.0/8 }"));
         assert!(s.contains("dnat ip to 127.0.0.10:54"));
         assert!(s.contains("dnat ip6 to [::1]:54"));
-        assert!(s.contains("meta skuid @web_blocked oifname != \"lo\" reject"));
+        assert!(s.contains("meta skuid @web_blocked oifname != \"lo\" jump web_over"));
         assert!(!s.contains("set web_blocked {\n\t\ttypeof meta skuid\n\t\telements"));
         let w = script(
             &Plan {
@@ -618,7 +671,7 @@ mod tests {
     fn script_strict() {
         let p = Plan {
             uids: vec![1001],
-            v4: BTreeSet::from([("192.168.1.0".parse().unwrap(), 24)]),
+            allowed: Nets::parse(&["192.168.1.0/24".into()]),
             v6_loopback: true,
             strict: true,
             ..Plan::default()
@@ -631,8 +684,58 @@ mod tests {
         // le port 853 reste rejeté même vers une adresse permise, et tout le reste l'est
         let at = |x: &str| s.find(x).unwrap_or_else(|| panic!("{x}"));
         assert!(at("dport 853 reject") < at("@allowed_v4 accept"));
-        assert!(at("@learned_v6 accept") < at("\t\treject\n"));
+        assert!(s.contains("ip6 daddr @learned_v6 accept\n\t\treject\n\t}\n"));
         assert!(!script(&Plan::default(), &[]).contains("learned"));
+    }
+
+    #[test]
+    fn ordre_des_regles() {
+        let nets = |a: &str| Nets::parse(&[a.into()]);
+        let p = Plan {
+            uids: vec![1001],
+            web_blocked: vec![1001],
+            uncounted: nets("192.168.0.0/16"),
+            denied: nets("203.0.113.9"),
+            allowed: nets("198.51.100.7"),
+            blocked: nets("198.51.100.0/24"),
+            ..Plan::default()
+        };
+        let s = script(&p, &[]);
+        let at = |x: &str| s.find(x).unwrap_or_else(|| panic!("{x}"));
+        for (set, e) in [
+            ("uncounted", "192.168.0.0/16"),
+            ("denied", "203.0.113.9"),
+            ("allowed", "198.51.100.7"),
+            ("blocked", "198.51.100.0/24"),
+        ] {
+            let set = s.split(&format!("set {set}_v4")).nth(1).unwrap();
+            let set = set.split("\t}\n").next().unwrap();
+            assert!(set.contains(&format!("elements = {{ {e} }}")), "{set}");
+        }
+        // bloquées pour tous, avant tout ce qui dépend du compte
+        assert!(at("ip daddr @denied_v4 reject") < at("meta skuid @web_blocked"));
+        assert!(at("jump web_over") < at("jump filtered\n"));
+        assert!(at("ip daddr @allowed_v4 accept") < at("ip daddr @blocked_v4 reject"));
+        assert!(at("dport 853 reject") < at("ip daddr @allowed_v4 accept"));
+    }
+
+    #[test]
+    fn appartenance() {
+        let n = Nets::parse(&[
+            "192.168.0.0/16".into(),
+            "203.0.113.9".into(),
+            "fc00::/7".into(),
+        ]);
+        for (a, inside) in [
+            ("192.168.255.1", true),
+            ("192.169.0.1", false),
+            ("203.0.113.9", true),
+            ("203.0.113.8", false),
+            ("fd00::1", true),
+            ("2001:db8::1", false),
+        ] {
+            assert_eq!(n.contains(a.parse().unwrap()), inside, "{a}");
+        }
     }
 
     #[test]
@@ -664,10 +767,10 @@ mod tests {
             v6_loopback: true,
         };
         let p = plan(&input, vec![1001]).unwrap();
-        assert_eq!((p.v4.len(), p.v6.len()), (2, 1));
+        assert_eq!((p.blocked.v4.len(), p.blocked.v6.len()), (2, 1));
         input.config.filtering.mode = Mode::Whitelist;
         let p = plan(&input, vec![1001]).unwrap();
-        assert!(p.v4.is_empty() && p.v6.is_empty() && !p.strict);
+        assert!(p.blocked == Nets::default() && !p.strict);
         // liste blanche stricte : adresses des catégories permises et de la configuration
         input.config.filtering.strict_whitelist = true;
         input.config.filtering.whitelist = vec!["adult".into()];
@@ -675,7 +778,8 @@ mod tests {
             vec!["192.168.1.20".into(), "2001:db8:1::/48".into()];
         let p = plan(&input, vec![1001]).unwrap();
         assert!(p.strict);
-        assert_eq!((p.v4.len(), p.v6.len()), (3, 2));
+        assert_eq!((p.allowed.v4.len(), p.allowed.v6.len()), (3, 2));
+        assert!(p.blocked == Nets::default());
         let _ = fs::remove_dir_all(&base);
     }
 }

@@ -1,10 +1,11 @@
 //! Ce que les horaires demandent au système : heure locale, sessions (logind),
 //! connexions web, verrouillage des comptes, notifications.
 
+use crate::firewall::Nets;
 use crate::texts as t;
 use kidwarden_core::i18n::{Lang, Text};
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::IpAddr;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -106,16 +107,16 @@ pub async fn terminate(uid: u32) -> Result<(), Text> {
         .map_err(err)
 }
 
-/// Lit une ligne de /proc/net/{tcp,tcp6,udp,udp6} : (uid, adresse distante
-/// boucle locale ?, port distant, état).
-fn socket_line(line: &str) -> Option<(u32, bool, u16, u8)> {
+/// Lit une ligne de /proc/net/{tcp,tcp6,udp,udp6} : (uid, adresse distante, port
+/// distant, état). Une adresse IPv4 vue par une socket IPv6 est rendue en IPv4.
+fn socket_line(line: &str) -> Option<(u32, IpAddr, u16, u8)> {
     let f: Vec<&str> = line.split_whitespace().collect();
     let (remote, state, uid) = (f.get(2)?, f.get(3)?, f.get(7)?);
     let (addr, port) = remote.split_once(':')?;
     let port = u16::from_str_radix(port, 16).ok()?;
     let state = u8::from_str_radix(state, 16).ok()?;
-    let loopback = match addr.len() {
-        8 => Ipv4Addr::from(u32::from_str_radix(addr, 16).ok()?.swap_bytes()).is_loopback(),
+    let addr = match addr.len() {
+        8 => IpAddr::V4(u32::from_str_radix(addr, 16).ok()?.swap_bytes().into()),
         32 => {
             // quatre mots de 32 bits, chacun dans l'ordre de la machine
             let mut b = [0u8; 16];
@@ -123,24 +124,27 @@ fn socket_line(line: &str) -> Option<(u32, bool, u16, u8)> {
                 let w = u32::from_str_radix(&addr[i * 8..i * 8 + 8], 16).ok()?;
                 b[i * 4..i * 4 + 4].copy_from_slice(&w.swap_bytes().to_be_bytes());
             }
-            let a = Ipv6Addr::from(b);
-            a.is_loopback() || a.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
+            IpAddr::from(b).to_canonical()
         }
         _ => return None,
     };
-    Some((uid.parse().ok()?, loopback, port, state))
+    Some((uid.parse().ok()?, addr, port, state))
 }
 
 /// Comptes qui naviguent : une connexion établie vers le port 80 ou 443 (TCP,
-/// ou UDP connecté pour QUIC/HTTP3), hors boucle locale.
-pub fn browsing(proc_net: &Path) -> BTreeSet<u32> {
+/// ou UDP connecté pour QUIC/HTTP3), hors boucle locale et hors de `uncounted`.
+pub fn browsing(proc_net: &Path, uncounted: &Nets) -> BTreeSet<u32> {
     const ESTABLISHED: u8 = 1;
     let mut out = BTreeSet::new();
     for f in ["tcp", "tcp6", "udp", "udp6"] {
         let text = std::fs::read_to_string(proc_net.join(f)).unwrap_or_default();
         for line in text.lines().skip(1) {
-            if let Some((uid, lo, port, state)) = socket_line(line) {
-                if !lo && state == ESTABLISHED && (port == 80 || port == 443) {
+            if let Some((uid, addr, port, state)) = socket_line(line) {
+                if state == ESTABLISHED
+                    && (port == 80 || port == 443)
+                    && !addr.is_loopback()
+                    && !uncounted.contains(addr)
+                {
                     out.insert(uid);
                 }
             }
@@ -341,18 +345,28 @@ mod tests {
 
     #[test]
     fn sockets() {
+        let ip = |a: &str| a.parse::<IpAddr>().unwrap();
         // 192.168.1.10:51000 -> 93.184.215.14:443, établie, uid 1001
         let v4 = "   3: 0A01A8C0:C738 0ED7B85D:01BB 01 00000000:00000000 02:00000A3B 00000000  1001        0 123 2 0 20 4 30 10 -1";
-        assert_eq!(socket_line(v4), Some((1001, false, 443, 1)));
+        assert_eq!(socket_line(v4), Some((1001, ip("93.184.215.14"), 443, 1)));
         // vers 127.0.0.10:54
         let lo = "   4: 0100007F:C739 0A00007F:0036 01 00000000:00000000 00:00000000 00000000  1001        0 124 1";
-        assert_eq!(socket_line(lo), Some((1001, true, 54, 1)));
+        assert_eq!(socket_line(lo), Some((1001, ip("127.0.0.10"), 54, 1)));
         // IPv6 ::1 port 443
         let v6lo = "   0: 00000000000000000000000001000000:D431 00000000000000000000000001000000:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 9 1";
-        assert_eq!(socket_line(v6lo), Some((1000, true, 443, 1)));
+        assert_eq!(socket_line(v6lo), Some((1000, ip("::1"), 443, 1)));
         // 2a00:1450:4007:80e::200e port 443 (Google)
         let v6 = "   1: 00000000000000000000000000000000:D432 5014002A0E080740000000000E200000:01BB 01 00000000:00000000 00:00000000 00000000  1001        0 9 1";
-        assert_eq!(socket_line(v6), Some((1001, false, 443, 1)));
+        assert_eq!(
+            socket_line(v6),
+            Some((1001, ip("2a00:1450:4007:80e::200e"), 443, 1))
+        );
+        // ::ffff:192.168.1.20
+        let mapped = "   1: 00000000000000000000000000000000:D432 0000000000000000FFFF00001401A8C0:01BB 01 00000000:00000000 00:00000000 00000000  1001        0 9 1";
+        assert_eq!(
+            socket_line(mapped),
+            Some((1001, ip("192.168.1.20"), 443, 1))
+        );
         assert_eq!(socket_line("  sl  local_address rem_address   st"), None);
     }
 
@@ -372,7 +386,9 @@ mod tests {
         )
         .unwrap();
         // 1002 : TIME_WAIT, ne compte pas ; 1003 : QUIC
-        assert_eq!(browsing(&d), BTreeSet::from([1001, 1003]));
+        assert_eq!(browsing(&d, &Nets::default()), BTreeSet::from([1001, 1003]));
+        let site = Nets::parse(&["93.184.215.0/24".into()]);
+        assert!(browsing(&d, &site).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

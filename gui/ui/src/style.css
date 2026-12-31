@@ -115,6 +115,7 @@ textarea { width: 100%; min-height: 16rem; font-family: ui-monospace, monospace;
 
 /* comptes */
 .accounts { display: grid; grid-template-columns: 220px 1fr; gap: 1rem; align-items: start; }
+.accounts + .uncounted { margin-top: 1rem; }
 .account-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .account-list button { display: flex; justify-content: space-between; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: #fff; padding: .65rem .9rem; font: inherit; cursor: pointer; }
 .account-list button:last-child { border-bottom: 0; }

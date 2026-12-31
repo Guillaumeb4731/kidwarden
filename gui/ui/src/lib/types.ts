@@ -33,9 +33,10 @@ export interface Config {
     allowed_domains: string[];
     strict_whitelist: boolean;
     allowed_addresses: string[];
+    blocked_addresses: string[];
   };
   safesearch: Record<Engine, boolean>;
-  time_limits: { enabled: boolean };
+  time_limits: { enabled: boolean; uncounted_addresses: string[] };
   privileged: { enabled: boolean };
   updates: { auto: boolean; interval_days: number };
   dns: { servers: string[]; log: boolean }; // pas réglable dans l'interface, renvoyé tel quel
