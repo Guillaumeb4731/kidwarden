@@ -27,6 +27,9 @@ Détail des essais :
 - **Autorisation** (Fedora) : administrateur accepté, mauvais mot de passe refusé.
 - **Filtrage** (Fedora) : un compte filtré est redirigé même s'il interroge 8.8.8.8, ses
   adresses bloquées et le port 853 sont rejetés ; root et les comptes privilégiés passent.
+- **Comptes privilégiés** (Fedora et Ubuntu, mise à jour depuis la rc.4) : anciens réglages
+  convertis, administrateurs exemptés, filtrés de nouveau quand ils perdent leurs droits ou
+  sur un choix fait dans l'interface ; un administrateur « limité » n'est pas verrouillé.
 - **Horaires** (Fedora, vraie session) : navigation coupée au bout du temps web, compte
   verrouillé et session fermée à la fin de la plage, déverrouillage quand les horaires
   changent.

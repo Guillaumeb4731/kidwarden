@@ -17,7 +17,7 @@ use crate::lists::ListsStatus;
 use serde::{Deserialize, Serialize};
 
 /// Version du protocole ; le client la compare à celle annoncée par `Hello`.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 /// Taille maximale d'une ligne (requête ou réponse).
 pub const MAX_LINE: usize = 4 << 20;
 
@@ -172,7 +172,7 @@ pub struct BrowsersStatus {
 pub struct HoursStatus {
     /// Horaires activés et appliqués par le démon.
     pub enabled: bool,
-    /// Comptes qui ont des horaires (`time_limits = true`).
+    /// Comptes qui ont des horaires (`time_limits = true`), hors administrateurs.
     pub users: Vec<UserTime>,
     pub last_error: Option<Text>,
 }
@@ -180,8 +180,6 @@ pub struct HoursStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserTime {
     pub name: String,
-    /// Administrateur (wheel, sudo, admin) : jamais verrouillé.
-    pub admin: bool,
     /// Une session est ouverte.
     pub session: bool,
     /// Le compte peut être utilisé en ce moment.
@@ -268,6 +266,8 @@ pub struct Category {
 pub struct SystemUser {
     pub name: String,
     pub uid: u32,
+    /// Administrateur (wheel, sudo, admin) : privilégié par défaut, jamais limité.
+    pub admin: bool,
 }
 
 #[cfg(test)]

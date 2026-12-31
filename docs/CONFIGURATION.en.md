@@ -24,14 +24,8 @@ allowed_domains = ["wikipedia.org"]
 google = true
 youtube = true
 
-[privileged]
-enabled = true
-
 [time_limits]
 enabled = true
-
-[users.parent]
-privileged = true
 
 [users.child]
 time_limits = true
@@ -97,13 +91,18 @@ A missing key takes its default value. An unknown key is rejected.
 The default local networks are `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
 `fc00::/7` and `fe80::/10`.
 
-### Accounts: `[privileged]` and `[users.NAME]`
+### Accounts: `[users.NAME]`
 
 | Key | Default | Purpose |
 |---|---|---|
-| `[privileged]` `enabled` | `false` | takes privileged accounts into account |
-| `[users.NAME]` `privileged` | `false` | this account is not filtered, if `[privileged]` is on |
-| `[users.NAME]` `time_limits` | `false` | applies time limits to this account, if `[time_limits]` is on |
+| `privileged` | depends on the account's rights | `true`: this account is not filtered; `false`: it is |
+| `time_limits` | `false` | applies time limits to this account, if `[time_limits]` is on |
+
+Without the `privileged` key, an administrator (member of `wheel`, `sudo` or `admin`) is
+not filtered and other accounts are. An account that loses its rights is filtered again
+within a minute. `time_limits` has no effect on an administrator.
+
+The `[privileged]` section of versions up to 0.1.0-rc.4 is converted at startup.
 
 Limits are set for each day in `[users.NAME.schedule.DAY]`, from `monday` to `sunday`. A
 missing day has no limit.

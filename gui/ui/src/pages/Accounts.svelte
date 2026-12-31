@@ -2,7 +2,7 @@
   // Page « Comptes et horaires » : liste des comptes à gauche, réglages à droite.
   import { S } from "../lib/store.svelte.ts";
   import { m } from "../lib/i18n.ts";
-  import type { UserConfig } from "../lib/types.ts";
+  import { isPrivileged, nobodyFiltered } from "../lib/config.ts";
   import { addresses } from "../lib/parse.ts";
   import Field from "../components/Field.svelte";
   import Switch from "../components/Switch.svelte";
@@ -13,18 +13,28 @@
   const names = $derived([...new Set([...existing, ...Object.keys(S.config.users)])].sort());
   const selected = $derived(names.includes(S.selectedUser) ? S.selectedUser : names[0]);
 
-  const tags = (u?: UserConfig) => [u?.time_limits && "⏱", u?.privileged && "★"].filter(Boolean).join(" ");
+  const admins = $derived(new Set(S.users.filter((u) => u.admin).map((u) => u.name)));
+
+  const tags = (name: string) => {
+    const admin = admins.has(name);
+    return [
+      !admin && S.config.users[name]?.time_limits && "⏱",
+      isPrivileged(S.config, name, admin) && "★",
+    ].filter(Boolean).join(" ");
+  };
 </script>
 
 <h1>{m.pages.accounts}</h1>
 <p class="lead">{m.accounts.lead}</p>
 
+{#if nobodyFiltered(S.config, S.users)}
+  <div class="banner warn">{m.nobodyFiltered}</div>
+{/if}
+
 <div class="card">
   <div class="stack">
     <Switch label={m.accounts.hours} hint={m.accounts.hoursHint}
       bind:checked={S.config.time_limits.enabled} />
-    <Switch label={m.accounts.privileged} hint={m.accounts.privilegedHint}
-      bind:checked={S.config.privileged.enabled} />
   </div>
 </div>
 
@@ -33,13 +43,14 @@
     <div class="account-list">
       {#each names as name (name)}
         <button class={{ active: name === selected }} onclick={() => (S.selectedUser = name)}>
-          <span>{name}{#if !existing.has(name)}<span class="muted small">{m.accounts.absent}</span>{/if}</span>
-          <span class="muted">{tags(S.config.users[name])}</span>
+          <span>{name}{#if !existing.has(name)}<span class="muted small">{m.accounts.absent}</span>
+            {:else if admins.has(name)}<span class="muted small">{m.accounts.admin}</span>{/if}</span>
+          <span class="muted">{tags(name)}</span>
         </button>
       {/each}
     </div>
     {#key selected}
-      <UserEditor name={selected} exists={existing.has(selected)} />
+      <UserEditor name={selected} exists={existing.has(selected)} admin={admins.has(selected)} />
     {/key}
   </div>
 {:else}

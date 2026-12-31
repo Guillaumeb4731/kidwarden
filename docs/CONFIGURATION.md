@@ -24,14 +24,8 @@ allowed_domains = ["wikipedia.org"]
 google = true
 youtube = true
 
-[privileged]
-enabled = true
-
 [time_limits]
 enabled = true
-
-[users.parent]
-privileged = true
 
 [users.enfant]
 time_limits = true
@@ -97,13 +91,18 @@ Section `[dns]` :
 Les réseaux locaux par défaut sont `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
 `fc00::/7` et `fe80::/10`.
 
-### Comptes : `[privileged]` et `[users.NOM]`
+### Comptes : `[users.NOM]`
 
 | Clé | Par défaut | Rôle |
 |---|---|---|
-| `[privileged]` `enabled` | `false` | tient compte des comptes privilégiés |
-| `[users.NOM]` `privileged` | `false` | ce compte n'est pas filtré, si `[privileged]` est activé |
-| `[users.NOM]` `time_limits` | `false` | applique les horaires à ce compte, si `[time_limits]` est activé |
+| `privileged` | selon les droits du compte | `true` : ce compte n'est pas filtré ; `false` : il l'est |
+| `time_limits` | `false` | applique les horaires à ce compte, si `[time_limits]` est activé |
+
+Sans la clé `privileged`, un administrateur (membre de `wheel`, `sudo` ou `admin`) n'est
+pas filtré et les autres comptes le sont. Un compte qui perd ses droits est filtré de
+nouveau dans la minute. `time_limits` est sans effet sur un administrateur.
+
+La section `[privileged]` des versions jusqu'à la 0.1.0-rc.4 est convertie au démarrage.
 
 Les limites se règlent par jour, dans `[users.NOM.schedule.JOUR]`, de `monday` à
 `sunday`. Un jour absent n'a aucune limite.

@@ -90,7 +90,6 @@ struct Account {
     uid: u32,
     gid: u32,
     day: DayLimits,
-    admin: bool,
 }
 
 enum Action {
@@ -189,16 +188,15 @@ impl Hours {
             return Ok(Vec::new());
         }
         let passwd = fs::read_to_string("/etc/passwd").map_err(|e| Text::ctx("/etc/passwd", e))?;
-        let group = fs::read_to_string("/etc/group").unwrap_or_default();
-        let admins = system::administrators(&group, &passwd);
         let gids = gids(&passwd);
         let local = system::local_now();
         Ok(crate::server::system_users()?
             .into_iter()
+            // un administrateur n'est jamais limité : il ne doit pas pouvoir s'enfermer dehors
+            .filter(|u| !u.admin)
             .filter_map(|u| {
                 let c = config.users.get(&u.name).filter(|c| c.time_limits)?;
                 Some(Account {
-                    admin: admins.contains(&u.name),
                     gid: *gids.get(&u.name)?,
                     day: c.schedule.day(local.weekday).clone(),
                     uid: u.uid,
@@ -263,20 +261,17 @@ impl Hours {
                 }
                 let used = *used;
                 let d = decide(&a.day, used, now);
-                let enforce = !a.admin;
-                let web_out = enforce && d.web_left == Some(0);
-                if enforce {
-                    if d.allowed {
-                        if st.saved.locked.contains(&a.name) {
-                            actions.push(Action::Unlock(a.name.clone()));
-                        }
-                    } else {
-                        if !st.saved.locked.contains(&a.name) {
-                            actions.push(Action::Lock(a.name.clone()));
-                        }
-                        if session {
-                            actions.push(Action::Terminate(a.name.clone(), a.uid));
-                        }
+                let web_out = d.web_left == Some(0);
+                if d.allowed {
+                    if st.saved.locked.contains(&a.name) {
+                        actions.push(Action::Unlock(a.name.clone()));
+                    }
+                } else {
+                    if !st.saved.locked.contains(&a.name) {
+                        actions.push(Action::Lock(a.name.clone()));
+                    }
+                    if session {
+                        actions.push(Action::Terminate(a.name.clone(), a.uid));
                     }
                 }
                 if web_out {
@@ -308,7 +303,6 @@ impl Hours {
                 }
                 users.push(UserTime {
                     name: a.name.clone(),
-                    admin: a.admin,
                     session,
                     allowed: d.allowed,
                     minutes: used.minutes,
@@ -320,9 +314,10 @@ impl Hours {
                     web_blocked: web_out,
                 });
             }
-            // comptes verrouillés qui n'ont plus d'horaires (ou horaires désactivés)
+            // comptes verrouillés qui n'ont plus d'horaires (retirés, désactivés, ou
+            // compte devenu administrateur)
             for name in &st.saved.locked {
-                if !accounts.iter().any(|a| a.name == *name && !a.admin) {
+                if !accounts.iter().any(|a| a.name == *name) {
                     actions.push(Action::Unlock(name.clone()));
                 }
             }

@@ -60,8 +60,8 @@ To update, download the new packages and run the same command. Your settings are
 
 1. Open **KidWarden** from the applications menu and enter an administrator password.
 2. Check the blocked categories. Filtering starts by itself after installation, once
-   the lists have been downloaded. It applies to every user account, yours included.
-   To exempt your own account, turn on privileged accounts and mark it as privileged.
+   the lists have been downloaded. It applies to every account except administrators.
+   You can change this for each account with **Privileged**.
 3. Turn on time limits for your child's account and set its hours.
 
 Your child should have their own account, without administrator rights. Administrator

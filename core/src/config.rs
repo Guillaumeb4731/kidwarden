@@ -27,6 +27,7 @@
 
 use crate::catalog::CATALOG;
 use crate::i18n::Text;
+use crate::protocol::SystemUser;
 use crate::schedule::{DAY_KEYS, Week};
 use crate::texts;
 use serde::{Deserialize, Serialize};
@@ -82,8 +83,6 @@ pub struct Config {
     #[serde(default)]
     pub time_limits: TimeLimits,
     #[serde(default)]
-    pub privileged: Privileged,
-    #[serde(default)]
     pub updates: Updates,
     #[serde(default)]
     pub dns: Dns,
@@ -92,6 +91,10 @@ pub struct Config {
     /// Réglages par compte, repérés par leur nom de connexion.
     #[serde(default)]
     pub users: BTreeMap<String, User>,
+    /// Ancien interrupteur général, jusqu'à la 0.1.0-rc.4 : lu, puis repris par
+    /// `from_toml`, jamais réécrit.
+    #[serde(default, rename = "privileged", skip_serializing)]
+    old_privileged: Option<OldPrivileged>,
 }
 
 fn config_version() -> u32 {
@@ -105,11 +108,11 @@ impl Default for Config {
             filtering: Filtering::default(),
             safesearch: SafeSearch::default(),
             time_limits: TimeLimits::default(),
-            privileged: Privileged::default(),
             updates: Updates::default(),
             dns: Dns::default(),
             browsers: Browsers::default(),
             users: BTreeMap::new(),
+            old_privileged: None,
         }
     }
 }
@@ -222,11 +225,11 @@ impl Default for TimeLimits {
     }
 }
 
-/// Comptes privilégiés : ceux qui ont `privileged = true` ne sont pas filtrés.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Ancienne section `[privileged]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Privileged {
-    pub enabled: bool,
+struct OldPrivileged {
+    enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -290,8 +293,9 @@ impl Default for Browsers {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct User {
-    /// Non filtré quand les comptes privilégiés sont activés.
-    pub privileged: bool,
+    /// Compte non filtré. Absent : selon ses droits, un administrateur ne l'est pas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub privileged: Option<bool>,
     /// Horaires et temps maximum appliqués à ce compte.
     pub time_limits: bool,
     pub schedule: Week,
@@ -355,7 +359,31 @@ impl Context {
 impl Config {
     /// Lit un fichier TOML.
     pub fn from_toml(text: &str) -> Result<Self, String> {
-        toml::from_str(text).map_err(|e| e.to_string())
+        Self::from_toml_or_old(text).map(|(config, _)| config)
+    }
+
+    /// Comme `from_toml` ; dit aussi si le fichier a l'ancienne section `[privileged]`.
+    /// Ces versions écrivaient `privileged = false` pour tout compte réglé, et `true`
+    /// était sans effet quand la section était désactivée : seul un `true` qui avait
+    /// un effet est un choix à garder.
+    pub fn from_toml_or_old(text: &str) -> Result<(Self, bool), String> {
+        let mut config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        let Some(old) = config.old_privileged.take() else {
+            return Ok((config, false));
+        };
+        for user in config.users.values_mut() {
+            user.privileged = user.privileged.filter(|p| *p && old.enabled);
+        }
+        Ok((config, true))
+    }
+
+    /// Ce compte échappe-t-il au filtrage ? Le réglage du compte l'emporte ; sans
+    /// réglage, un administrateur est privilégié tant qu'il a ses droits.
+    pub fn is_privileged(&self, user: &SystemUser) -> bool {
+        self.users
+            .get(&user.name)
+            .and_then(|u| u.privileged)
+            .unwrap_or(user.admin)
     }
 
     pub fn to_toml(&self) -> String {
@@ -711,6 +739,51 @@ mod tests {
         assert!(text.contains("[users.enfant.schedule.monday]"), "{text}");
         assert!(text.contains("\"08:00-12:00\""), "{text}");
         assert_eq!(Config::from_toml(&text).unwrap(), c);
+    }
+
+    #[test]
+    fn comptes_privilegies() {
+        let user = |name: &str, admin| SystemUser {
+            name: name.into(),
+            uid: 1000,
+            admin,
+        };
+        let c = Config::from_toml(
+            "[users.exempte]\nprivileged = true\n[users.filtre]\nprivileged = false\n\
+             [users.regle]\ntime_limits = true\n",
+        )
+        .unwrap();
+        for admin in [true, false] {
+            // sans choix, selon les droits du moment ; sinon, le choix
+            assert_eq!(c.is_privileged(&user("inconnu", admin)), admin);
+            assert_eq!(c.is_privileged(&user("regle", admin)), admin);
+            assert!(c.is_privileged(&user("exempte", admin)));
+            assert!(!c.is_privileged(&user("filtre", admin)));
+        }
+        let text = c.to_toml();
+        assert_eq!(text.matches("privileged").count(), 2, "{text}");
+        assert_eq!(Config::from_toml(&text).unwrap(), c);
+    }
+
+    #[test]
+    fn ancienne_section_privileged() {
+        let read = |enabled| {
+            Config::from_toml_or_old(&format!(
+                "[privileged]\nenabled = {enabled}\n[users.a]\nprivileged = true\n\
+                 [users.b]\nprivileged = false\n"
+            ))
+            .unwrap()
+        };
+        let (on, old) = read(true);
+        assert!(old);
+        assert_eq!(on.users["a"].privileged, Some(true));
+        assert_eq!(on.users["b"].privileged, None);
+        let (off, old) = read(false);
+        assert!(old);
+        assert_eq!(off.users["a"].privileged, None);
+        assert!(!off.to_toml().contains("privileged"));
+        assert!(!Config::from_toml_or_old("").unwrap().1);
+        assert!(Config::from_toml("[privileged]\nautre = 1").is_err());
     }
 
     #[test]

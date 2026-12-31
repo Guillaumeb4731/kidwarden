@@ -7,6 +7,14 @@ Changes that matter to users. Every version is on the
 
 - The Toulouse filtering lists are now downloaded over HTTPS, with FTP as a fallback.
   Filtering can start on networks that block FTP, and the lists are protected in transit.
+- **Administrators are no longer filtered by default.** Check this if your child uses an
+  administrator account: KidWarden shows a warning when no account is filtered. An account
+  that loses its administrator rights is filtered again.
+- The general “Privileged accounts” switch is gone. Each account now has its own
+  “Privileged” setting, which always applies. Accounts marked as privileged while the
+  switch was off stay filtered, unless they are administrators.
+- Time limits can no longer be turned on for administrators, who were never locked anyway.
+  They no longer get time warnings.
 
 ## 0.1.0-rc.4 (2026-12-31)
 

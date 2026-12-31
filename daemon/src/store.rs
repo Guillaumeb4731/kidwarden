@@ -27,15 +27,16 @@ fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
 }
 
 /// Lit et vérifie un fichier (sans vérifier l'existence des comptes).
-fn read(path: &Path) -> Result<Config, Text> {
+/// Le booléen : fichier d'une ancienne version, à réécrire.
+fn read(path: &Path) -> Result<(Config, bool), Text> {
     let text = fs::read_to_string(path).map_err(|e| Text::ctx(path.display(), e))?;
-    let mut config = Config::from_toml(&text).map_err(Text::raw)?;
+    let (mut config, old) = Config::from_toml_or_old(&text).map_err(Text::raw)?;
     config.normalize();
     // catégories : nom bien formé seulement (les listes téléchargées peuvent en
     // ajouter qui ne sont pas dans le catalogue intégré)
     let issues = config.validate(&Context::default());
     if issues.is_empty() {
-        Ok(config)
+        Ok((config, old))
     } else {
         let parts: Vec<Text> = issues.iter().map(|i| i.message.context(&i.path)).collect();
         Err(Text::join(&parts, " ; "))
@@ -56,7 +57,15 @@ impl Store {
         };
         if store.path.exists() {
             match read(&store.path) {
-                Ok(c) => store.config = c,
+                Ok((c, old)) => {
+                    // au format actuel tout de suite : dans un ancien fichier, un
+                    // réglage de compte modifié à la main serait mal compris
+                    let written = if old { store.write(&c) } else { Ok(()) };
+                    if let Err(e) = written {
+                        eprintln!("{}", t::save_failed(&e.to_string()));
+                    }
+                    store.config = c;
+                }
                 Err(e) => store.error = Some(e),
             }
             store.stamp = stamp(&store.path);
@@ -74,7 +83,7 @@ impl Store {
         }
         self.stamp = now;
         match read(&self.path) {
-            Ok(c) => {
+            Ok((c, _)) => {
                 if c != self.config {
                     self.config = c;
                     self.revision += 1;
@@ -199,6 +208,20 @@ mod tests {
         assert_eq!(s.revision(), 3);
         assert!(s.error().unwrap().fr.contains("n'importe"));
         assert!(!s.config().filtering.enabled);
+
+        // ancien fichier : repris et réécrit au démarrage
+        let old = d.join("ancien.toml");
+        fs::write(
+            &old,
+            "[privileged]\nenabled = true\n[users.a]\nprivileged = true\n",
+        )
+        .unwrap();
+        let s3 = Store::open(old.clone()).unwrap();
+        assert!(s3.error().is_none());
+        let text = fs::read_to_string(&old).unwrap();
+        assert!(!text.contains("[privileged]"), "{text}");
+        assert_eq!(s3.config().users["a"].privileged, Some(true));
+        assert_eq!(&Config::from_toml(&text).unwrap(), s3.config());
 
         // un démarrage sur un fichier invalide ne l'écrase pas
         let s2 = Store::open(path.clone()).unwrap();

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Réglages d'un compte : privilégié, limité, et tableau de la semaine.
   import { S, userOf, dropDrafts } from "../lib/store.svelte.ts";
-  import { emptyUser } from "../lib/config.ts";
+  import { emptyUser, isPrivileged } from "../lib/config.ts";
   import { DAYS } from "../lib/constants.ts";
   import type { Day, DayLimits } from "../lib/types.ts";
   import * as parse from "../lib/parse.ts";
@@ -10,7 +10,7 @@
   import Switch from "./Switch.svelte";
   import TodayLine from "./TodayLine.svelte";
 
-  let { name, exists }: { name: string; exists: boolean } = $props();
+  let { name, exists, admin }: { name: string; exists: boolean; admin: boolean } = $props();
 
   // lecture seule : un compte sans réglage n'est créé (userOf) qu'à la première modification
   const user = $derived(S.config.users[name] ?? emptyUser());
@@ -21,6 +21,12 @@
     const limits = userOf(name).schedule[day];
     if (value === undefined) delete limits[field];
     else limits[field] = value;
+  }
+
+  /// Revenir à la valeur par défaut efface le choix : le compte suit de nouveau ses droits.
+  function setPrivileged(on: boolean) {
+    if (on === admin) delete userOf(name).privileged;
+    else userOf(name).privileged = on;
   }
 
   function copyMonday() {
@@ -51,35 +57,40 @@
     {/if}
   </div>
   <div class="stack">
-    <Switch label={m.user.privileged}
-      hint={S.config.privileged.enabled ? m.user.notFiltered : m.user.privilegedOff}
-      bind:checked={() => user.privileged, (v) => (userOf(name).privileged = v)} />
-    <Switch label={m.user.limit}
-      hint={S.config.time_limits.enabled ? m.user.limitHint : m.user.limitOff}
-      bind:checked={() => user.time_limits, (v) => (userOf(name).time_limits = v)} />
+    <Switch label={m.user.privileged} hint={admin ? m.user.adminNotFiltered : m.user.notFiltered}
+      bind:checked={() => isPrivileged(S.config, name, admin), setPrivileged} />
+    {#if admin}
+      <Switch label={m.user.limit} hint={m.user.adminNeverLimited} checked={false} disabled />
+    {:else}
+      <Switch label={m.user.limit}
+        hint={S.config.time_limits.enabled ? m.user.limitHint : m.user.limitOff}
+        bind:checked={() => user.time_limits, (v) => (userOf(name).time_limits = v)} />
+    {/if}
   </div>
-  <TodayLine {name} />
-  <table class="week">
-    <thead>
-      <tr><th>{m.user.day}</th><th>{m.user.session}</th><th>{m.user.web}</th><th>{m.user.ranges}</th></tr>
-    </thead>
-    <tbody>
-      {#each DAYS as day (day)}
-        <tr>
-          <td>{m.days[day]}</td>
-          <td>{@render minutes(day, "minutes")}</td>
-          <td>{@render minutes(day, "web_minutes")}</td>
-          <td>
-            <Field id={draftId(day, "hours")} type="text" placeholder={m.user.allDay}
-              value={(user.schedule[day].hours ?? []).join(" ")} parse={parse.hours}
-              onvalue={(v) => setDay(day, "hours", v)} />
-          </td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-  <div class="toolbar">
-    <button class="btn small" onclick={copyMonday}>{m.user.copyMonday}</button>
-    <span class="muted small">{m.user.help}</span>
-  </div>
+  {#if !admin}
+    <TodayLine {name} />
+    <table class="week">
+      <thead>
+        <tr><th>{m.user.day}</th><th>{m.user.session}</th><th>{m.user.web}</th><th>{m.user.ranges}</th></tr>
+      </thead>
+      <tbody>
+        {#each DAYS as day (day)}
+          <tr>
+            <td>{m.days[day]}</td>
+            <td>{@render minutes(day, "minutes")}</td>
+            <td>{@render minutes(day, "web_minutes")}</td>
+            <td>
+              <Field id={draftId(day, "hours")} type="text" placeholder={m.user.allDay}
+                value={(user.schedule[day].hours ?? []).join(" ")} parse={parse.hours}
+                onvalue={(v) => setDay(day, "hours", v)} />
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <div class="toolbar">
+      <button class="btn small" onclick={copyMonday}>{m.user.copyMonday}</button>
+      <span class="muted small">{m.user.help}</span>
+    </div>
+  {/if}
 </div>

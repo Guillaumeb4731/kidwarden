@@ -17,7 +17,7 @@ export interface DayLimits {
 }
 
 export interface UserConfig {
-  privileged: boolean;
+  privileged?: boolean; // absent = selon les droits du compte
   time_limits: boolean;
   schedule: Record<Day, DayLimits>;
 }
@@ -37,7 +37,6 @@ export interface Config {
   };
   safesearch: Record<Engine, boolean>;
   time_limits: { enabled: boolean; uncounted_addresses: string[] };
-  privileged: { enabled: boolean };
   updates: { auto: boolean; interval_days: number };
   dns: { servers: string[]; log: boolean }; // pas réglable dans l'interface, renvoyé tel quel
   browsers: { block_doh: boolean };
@@ -106,7 +105,6 @@ export interface Lists {
 /// Utilisation du jour d'un compte.
 export interface UserTime {
   name: string;
-  admin: boolean;
   session: boolean;
   allowed: boolean;
   minutes: number;
@@ -148,6 +146,7 @@ export interface Category {
 export interface SystemUser {
   name: string;
   uid: number;
+  admin: boolean;
 }
 
 // ---------- messages (core/src/protocol.rs) ----------

@@ -66,8 +66,7 @@ réglages sont gardés.
    administrateur.
 2. Vérifiez les catégories bloquées. Le filtrage démarre de lui-même après
    l'installation, une fois les listes téléchargées. Il s'applique à tous les comptes,
-   le vôtre compris. Pour en exempter votre compte, activez les comptes privilégiés et
-   marquez-le comme privilégié.
+   sauf aux administrateurs. **Privilégier** permet de changer ce choix compte par compte.
 3. Activez les limites de temps pour le compte de votre enfant et réglez ses horaires.
 
 Votre enfant doit avoir son propre compte, sans droits d'administrateur. Les comptes

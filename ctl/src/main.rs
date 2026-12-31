@@ -255,9 +255,7 @@ impl Session {
                     None => format!("{used} min"),
                 };
                 for u in &h.users {
-                    let state = if u.admin {
-                        t::admin_never_locked()
-                    } else if !u.allowed {
+                    let state = if !u.allowed {
                         if u.locked {
                             t::outside_locked()
                         } else {
@@ -378,7 +376,15 @@ impl Session {
                     return Err(t::unexpected_answer());
                 };
                 for u in users {
-                    println!("{:<20} {}", u.name, u.uid);
+                    let admin = if u.admin {
+                        t::administrator()
+                    } else {
+                        Text::default()
+                    };
+                    println!(
+                        "{}",
+                        format!("{:<20} {:<6} {admin}", u.name, u.uid).trim_end()
+                    );
                 }
                 Ok(())
             }

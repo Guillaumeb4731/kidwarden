@@ -153,26 +153,6 @@ pub fn browsing(proc_net: &Path, uncounted: &Nets) -> BTreeSet<u32> {
     out
 }
 
-/// Comptes membres de wheel, sudo ou admin (groupe secondaire ou principal).
-pub fn administrators(group: &str, passwd: &str) -> BTreeSet<String> {
-    let mut gids = BTreeSet::new();
-    let mut out = BTreeSet::new();
-    for line in group.lines() {
-        let f: Vec<&str> = line.split(':').collect();
-        if f.len() >= 4 && matches!(f[0], "wheel" | "sudo" | "admin") {
-            gids.insert(f[2].to_owned());
-            out.extend(f[3].split(',').filter(|u| !u.is_empty()).map(str::to_owned));
-        }
-    }
-    for line in passwd.lines() {
-        let f: Vec<&str> = line.split(':').collect();
-        if f.len() >= 4 && gids.contains(f[3]) {
-            out.insert(f[0].to_owned());
-        }
-    }
-    out
-}
-
 fn find(name: &str) -> Option<String> {
     ["/usr/sbin", "/usr/bin", "/sbin", "/bin"]
         .iter()
@@ -390,16 +370,6 @@ mod tests {
         let site = Nets::parse(&["93.184.215.0/24".into()]);
         assert!(browsing(&d, &site).is_empty());
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn administrateurs() {
-        let group = "root:x:0:\nwheel:x:10:parent\nsudo:x:27:\nusers:x:100:enfant\n";
-        let passwd = "admin2:x:1005:10::/home/admin2:/bin/bash\nenfant:x:1001:1001::/home/enfant:/bin/bash\n";
-        assert_eq!(
-            administrators(group, passwd),
-            BTreeSet::from(["admin2".to_owned(), "parent".to_owned()])
-        );
     }
 
     #[test]
