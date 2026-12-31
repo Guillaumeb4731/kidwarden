@@ -572,6 +572,9 @@ Fait :
     accessible, accès direct par adresse refusé (sauf root), adresse refermée quand le
     site est retiré, accès retrouvé après un redémarrage du démon et refus maintenu
     quand il est arrêté.
+  - adresses vérifiées sur Fedora 45, Ubuntu 26.04 et CachyOS : adresse bloquée refusée
+    à tous les comptes, root compris ; adresse permise joignable malgré sa catégorie ;
+    serveur du réseau local non décompté, et joignable une fois le temps web épuisé.
   - sur CachyOS (Arch, KDE Plasma, ufw actif) : paquets installés, réglages de la liste
     blanche stricte dans l'interface, et Firefox en mode strict (Wikipédia avec ses
     images ; site interdit et accès direct par adresse refusés).
