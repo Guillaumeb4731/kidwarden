@@ -98,7 +98,8 @@ blacklist = ["adult", "malware", "phishing"]
 blocked_domains = ["exemple.com"]
 allowed_domains = ["wikipedia.org"]
 strict_whitelist = false        # liste blanche : adresses IP des sites permis seulement
-allowed_addresses = []          # joignables en liste blanche stricte : ["192.168.1.20"]
+allowed_addresses = []          # toujours joignables : ["192.168.1.20", "192.168.1.0/24"]
+blocked_addresses = []          # bloquées pour tous les comptes, root compris
 
 [safesearch]
 google = true
@@ -113,6 +114,8 @@ log = false                          # journal des requêtes dans /var/log/kidwa
 
 [time_limits]
 enabled = true
+# hors du temps web ; valeur par défaut : les réseaux locaux
+uncounted_addresses = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"]
 
 [users.enfant]
 time_limits = true
@@ -370,7 +373,14 @@ quand le filtrage est désactivé.
     faisait pas ;
   - en mode liste noire, les adresses IPv4 et IPv6 des catégories choisies sont
     rejetées. Les doublons sont retirés et les réseaux qui se chevauchent fusionnés.
-    Les adresses de la boucle locale sont toujours écartées.
+    Les adresses de la boucle locale sont toujours écartées. Celles de
+    `allowed_addresses` restent joignables, sauf vers le port 853. Cela n'ouvre que
+    l'adresse : le nom d'un site bloqué le reste.
+- **Adresses bloquées** (`blocked_addresses`) : rejetées en sortie et ignorées en
+  entrée pour tous les comptes, privilégiés, root et services compris, tant que le
+  filtrage est activé. Elles l'emportent sur les adresses permises : on peut permettre
+  un réseau et y bloquer un appareil. Le fichier équivalent du shell ne servait
+  qu'avec le pare-feu complet `IPRULES`.
 - **Quand** : comme pour le résolveur, toutes les 60 s et après chaque changement.
   Les règles ne sont rechargées que si la configuration, les listes ou les comptes
   ont changé. Un nouveau compte est donc filtré dans la minute. Une table supprimée
@@ -400,8 +410,7 @@ quand le filtrage est désactivé.
   défaut, le démon le signale dans `kidwardenctl status` et dans l'interface.
 - **Reste du shell non repris** :
   - le pare-feu complet `IPRULES` (tout fermé sauf quelques ports) ;
-  - le fichier d'adresses bloquées pour tous les comptes ;
-  - les journaux nftables par rsyslog.
+  - les journaux nftables et ceux des connexions de session, gardés un an (`-logon`).
 
 ## Navigateurs
 
@@ -486,7 +495,10 @@ activé, aux comptes qui ont `time_limits = true`. Chaque minute :
 - **Décompte** : une minute de session si le compte a une session ouverte (logind,
   état « active » ou « online »). Une minute de navigation s'il a une connexion
   établie vers le port 80 ou 443 hors boucle locale : TCP, ou UDP pour QUIC et
-  HTTP/3. Les compteurs sont dans `/var/lib/kidwarden/hours.json` et repartent de
+  HTTP/3. Les connexions vers `uncounted_addresses` ne comptent pas : par défaut les
+  réseaux locaux, pour la box ou un serveur de la maison. Un appareil joint par une
+  adresse IPv6 publique est à ajouter. Le shell avait le fichier `nohcoutip`, sans
+  les réseaux locaux. Les compteurs sont dans `/var/lib/kidwarden/hours.json` et repartent de
   zéro à minuit, heure locale.
 - **Hors des plages, ou temps de session épuisé** : le compte est verrouillé
   (`usermod -L`) et ses sessions sont fermées (logind `TerminateUser`).
@@ -498,7 +510,7 @@ activé, aux comptes qui ont `time_limits = true`. Chaque minute :
     lendemain, horaires modifiés ou désactivés. Seuls les comptes verrouillés par
     le démon sont déverrouillés.
 - **Temps de navigation épuisé** : le pare-feu coupe tout le réseau de ce compte,
-  sauf la boucle locale.
+  sauf la boucle locale et `uncounted_addresses`.
 - **Avertissements** : notification sur le bureau à 10, 5, 2 et 1 minute de la
   fermeture, et à 10, 5 et 1 minute de la fin du temps de navigation. Chaque
   avertissement remplace le précédent, que GNOME garderait à l'écran devant les
@@ -576,4 +588,10 @@ Fait :
     problèmes de configuration dans la langue du client, journal du démon dans
     celle du système, interface en espagnol et en italien (catégories comprises).
 
-À faire : le reste du shell (paragraphes « Reste du shell non repris » plus haut).
+À faire : le reste du shell (paragraphes « Reste du shell non repris » plus haut), et :
+
+- l'export et l'import de la configuration dans l'interface (`-exp`, `-imp`) ;
+  `kidwardenctl config show` et `config apply` le font en ligne de commande ;
+- la synchronisation entre un serveur et des postes clients (`-srvon`, `-syncon`,
+  `-csync`) ;
+- le mot de passe de GRUB (`-grubPon`), qui dépend du chargeur de démarrage.

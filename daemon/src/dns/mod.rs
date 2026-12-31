@@ -175,9 +175,13 @@ impl Dns {
     /// lui sont renvoyées qu'une fois ses règles en place.
     async fn apply(&self, shared: &Shared) {
         let input = self.apply_dns(shared).await;
+        let uncounted = {
+            let store = shared.store.lock().await;
+            store.config().time_limits.uncounted_addresses.clone()
+        };
         shared
             .firewall
-            .apply(input, shared.hours.web_blocked())
+            .apply(input, shared.hours.web_blocked(), uncounted)
             .await;
     }
 

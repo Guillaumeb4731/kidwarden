@@ -31,6 +31,7 @@ use crate::schedule::{DAY_KEYS, Week};
 use crate::texts;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Version du format de fichier.
 pub const CONFIG_VERSION: u32 = 1;
@@ -139,9 +140,13 @@ pub struct Filtering {
     /// En liste blanche, rejeter aussi toute adresse IP que le résolveur n'a pas
     /// donnée pour un site permis (accès direct par adresse).
     pub strict_whitelist: bool,
-    /// Adresses et réseaux joignables en liste blanche stricte (serveur ou imprimante
-    /// de la maison) : « 192.168.1.20 », « 192.168.1.0/24 », « 2001:db8::/32 ».
+    /// Adresses et réseaux toujours joignables, même dans une catégorie bloquée ou en
+    /// liste blanche stricte (serveur ou imprimante de la maison) : « 192.168.1.20 »,
+    /// « 192.168.1.0/24 », « 2001:db8::/32 ».
     pub allowed_addresses: Vec<String>,
+    /// Adresses et réseaux bloqués pour tous les comptes, privilégiés et root compris.
+    /// Ils l'emportent sur `allowed_addresses`.
+    pub blocked_addresses: Vec<String>,
 }
 
 impl Default for Filtering {
@@ -155,6 +160,7 @@ impl Default for Filtering {
             allowed_domains: Vec::new(),
             strict_whitelist: false,
             allowed_addresses: Vec::new(),
+            blocked_addresses: Vec::new(),
         }
     }
 }
@@ -189,10 +195,31 @@ impl Default for SafeSearch {
 }
 
 /// Horaires et temps maximum, appliqués aux comptes qui ont `time_limits = true`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TimeLimits {
     pub enabled: bool,
+    /// Adresses et réseaux dont les connexions ne comptent pas dans le temps web, et
+    /// qui restent joignables quand il est épuisé. Par défaut, les réseaux locaux.
+    pub uncounted_addresses: Vec<String>,
+}
+
+/// Réseaux privés et adresses de lien local.
+pub const LOCAL_NETWORKS: [&str; 5] = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "fc00::/7",
+    "fe80::/10",
+];
+
+impl Default for TimeLimits {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            uncounted_addresses: LOCAL_NETWORKS.map(str::to_owned).to_vec(),
+        }
+    }
 }
 
 /// Comptes privilégiés : ceux qui ont `privileged = true` ne sont pas filtrés.
@@ -355,12 +382,18 @@ impl Config {
             list.sort();
             list.dedup();
         }
-        for a in f.allowed_addresses.iter_mut() {
-            *a = a.trim().to_ascii_lowercase();
+        for list in [
+            &mut f.allowed_addresses,
+            &mut f.blocked_addresses,
+            &mut self.time_limits.uncounted_addresses,
+        ] {
+            for a in list.iter_mut() {
+                *a = a.trim().to_ascii_lowercase();
+            }
+            list.retain(|a| !a.is_empty());
+            list.sort();
+            list.dedup();
         }
-        f.allowed_addresses.retain(|a| !a.is_empty());
-        f.allowed_addresses.sort();
-        f.allowed_addresses.dedup();
         let servers = &mut self.dns.servers;
         for s in servers.iter_mut() {
             *s = s.trim().to_owned();
@@ -408,6 +441,33 @@ impl Config {
         for a in f.allowed_addresses.iter().filter(|a| !is_valid_address(a)) {
             issue("filtering.allowed_addresses".into(), texts::bad_address(a));
         }
+        // la boucle locale ne peut pas être bloquée : la refuser plutôt que l'ignorer
+        let network = |a: &str| {
+            parse_v4(a)
+                .map(|(n, l)| (IpAddr::V4(n), l))
+                .or_else(|| parse_v6(a).map(|(n, l)| (IpAddr::V6(n), l)))
+        };
+        let allowed: BTreeSet<_> = f
+            .allowed_addresses
+            .iter()
+            .filter_map(|a| network(a))
+            .collect();
+        for a in &f.blocked_addresses {
+            match network(a) {
+                None => issue("filtering.blocked_addresses".into(), texts::bad_address(a)),
+                Some(n) if allowed.contains(&n) => {
+                    issue("filtering".into(), texts::blocked_and_allowed(a));
+                }
+                Some(_) => {}
+            }
+        }
+        let uncounted = &self.time_limits.uncounted_addresses;
+        for a in uncounted.iter().filter(|a| !is_valid_address(a)) {
+            issue(
+                "time_limits.uncounted_addresses".into(),
+                texts::bad_address(a),
+            );
+        }
         let allowed: BTreeSet<_> = f.allowed_domains.iter().collect();
         for d in f.blocked_domains.iter().filter(|d| allowed.contains(d)) {
             issue("filtering".into(), texts::blocked_and_allowed(d));
@@ -449,13 +509,36 @@ impl Config {
     }
 }
 
+/// Réseau IPv4, bits d'hôte à zéro. `None` : illisible, ou touche la boucle locale.
+pub fn parse_v4(s: &str) -> Option<(Ipv4Addr, u8)> {
+    let (a, len) = s.split_once('/').unwrap_or((s, "32"));
+    let len: u8 = len.parse().ok().filter(|l| (1..=32).contains(l))?;
+    let mask = u32::MAX.checked_shl(32 - u32::from(len)).unwrap_or(0);
+    let net = Ipv4Addr::from(u32::from(a.parse::<Ipv4Addr>().ok()?) & mask);
+    // jamais la boucle locale (le résolveur y écoute) : ni dedans, ni par-dessus
+    let lo = 0x7f00_0000;
+    let touches_lo = u32::from(net) >> 24 == 127 || lo & mask == u32::from(net);
+    (!touches_lo && !net.is_unspecified()).then_some((net, len))
+}
+
+/// Comme `parse_v4`, en IPv6.
+pub fn parse_v6(s: &str) -> Option<(Ipv6Addr, u8)> {
+    let (a, len) = s.split_once('/').unwrap_or((s, "128"));
+    let len: u8 = len.parse().ok().filter(|l| (1..=128).contains(l))?;
+    let mask = u128::MAX.checked_shl(128 - u32::from(len)).unwrap_or(0);
+    let net = Ipv6Addr::from(u128::from(a.parse::<Ipv6Addr>().ok()?) & mask);
+    let lo = Ipv6Addr::LOCALHOST;
+    let covers_lo = u128::from(lo) & mask == u128::from(net);
+    (!covers_lo && !net.is_unspecified()).then_some((net, len))
+}
+
 /// Une adresse IP, seule ou avec la longueur d'un réseau (« 10.0.0.0/8 »).
 pub fn is_valid_address(s: &str) -> bool {
     let (addr, len) = match s.split_once('/') {
         Some((a, l)) => (a, Some(l)),
         None => (s, None),
     };
-    let Ok(addr) = addr.parse::<std::net::IpAddr>() else {
+    let Ok(addr) = addr.parse::<IpAddr>() else {
         return false;
     };
     let max: u8 = if addr.is_ipv4() { 32 } else { 128 };
@@ -536,6 +619,46 @@ mod tests {
         let issues = c.validate(&Context::default());
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].path, "filtering.allowed_addresses");
+    }
+
+    #[test]
+    fn adresses_bloquees() {
+        let mut c = Config::default();
+        c.filtering.allowed_addresses = vec!["192.168.1.0/24".into()];
+        // un appareil d'un réseau permis peut être bloqué
+        c.filtering.blocked_addresses = vec![" 192.168.1.5 ".into(), "2001:DB8::/32".into()];
+        c.normalize();
+        assert_eq!(
+            c.filtering.blocked_addresses,
+            ["192.168.1.5", "2001:db8::/32"]
+        );
+        assert!(c.validate(&Context::default()).is_empty());
+        // le même réseau, écrit autrement ; la boucle locale ; une adresse illisible
+        c.filtering.blocked_addresses = vec![
+            "192.168.1.7/24".into(),
+            "127.0.0.10".into(),
+            "::1".into(),
+            "x".into(),
+        ];
+        let issues = c.validate(&Context::default());
+        let paths: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
+        let bad = "filtering.blocked_addresses";
+        assert_eq!(paths, ["filtering", bad, bad, bad]);
+    }
+
+    #[test]
+    fn adresses_non_decomptees() {
+        // réglage absent : réseaux locaux ; vide : tout compte
+        let c = Config::from_toml("[time_limits]\nenabled = true\n").unwrap();
+        assert_eq!(c.time_limits.uncounted_addresses, LOCAL_NETWORKS);
+        let mut n = c.clone();
+        n.normalize();
+        assert_eq!(n.time_limits, c.time_limits);
+        let mut c = Config::from_toml("[time_limits]\nuncounted_addresses = []\n").unwrap();
+        assert!(c.time_limits.uncounted_addresses.is_empty());
+        c.time_limits.uncounted_addresses = vec!["x".into()];
+        let issues = c.validate(&Context::default());
+        assert_eq!(issues[0].path, "time_limits.uncounted_addresses");
     }
 
     #[test]

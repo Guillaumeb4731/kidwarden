@@ -16,6 +16,7 @@ mod system;
 
 pub use system::notify_child;
 
+use crate::firewall::Nets;
 use crate::server::Shared;
 use crate::texts as t;
 use kidwarden_core::config::Config;
@@ -226,7 +227,10 @@ impl Hours {
             }
         };
         system::forget_notifications(&self.shown, &sessions);
-        let browsing = system::browsing(Path::new("/proc/net"));
+        let browsing = system::browsing(
+            Path::new("/proc/net"),
+            &Nets::parse(&config.time_limits.uncounted_addresses),
+        );
         let local = system::local_now();
         let now = Time::from_hm(local.minute / 60, local.minute % 60).expect("heure valable");
 
