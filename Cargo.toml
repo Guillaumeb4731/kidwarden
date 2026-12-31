@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["core", "client", "daemon", "ctl", "gui"]
-# L'interface Tauri a besoin de WebKitGTK : elle se compile à part (voir gui/README.md).
+# L'interface Tauri a besoin de WebKitGTK : elle se compile à part (voir docs/DEVELOPPEMENT.md).
 default-members = ["core", "client", "daemon", "ctl"]
 
 [workspace.package]

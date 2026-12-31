@@ -3,6 +3,10 @@
 Fonctionnement interne de KidWarden : contrôle parental pour Linux.
 Retour au [README](../README.fr.md).
 
+KidWarden reprend les fonctions de [CTparental](https://gitlab.com/marsat/CTparental),
+écrit en shell. Les noms comme `dnscryptproxyon` ou `IPRULES` désignent ses fonctions et
+ses réglages, « le shell » désigne ses scripts.
+
 ## Architecture
 
 ```
@@ -139,7 +143,7 @@ Le démon remplace `dnscryptproxyon`, `catChoice` et `reabdomaine`. Il écrit da
   `lo` par systemd-networkd, ce qui n'est plus utile. Sans adresse IPv6 globale, les
   réponses AAAA sont vides, comme avant.
 - **Reste du shell non repris** : la liste blanche ajoutait les dépôts apt et le
-  serveur de Toulouse. Root et les services système ne passeront pas par le
+  serveur de Toulouse. Root et les services système ne passent pas par le
   résolveur filtrant (règles du pare-feu par compte), donc c'est inutile.
 
 ## Pare-feu (nftables)
@@ -205,7 +209,7 @@ désactivé. `kidwardend --remove-browsers` retire tout (désinstallation).
 
 - **Autorité de certification locale** : créée par le démon (ECDSA P-256, 10 ans),
   sans openssl, dans `/var/lib/kidwarden/browsers/ca`, clé lisible par root seulement.
-  Elle servira aux pages HTTPS de la recherche sécurisée. Une contrainte de noms la
+  Elle signe le certificat des pages HTTPS de la recherche sécurisée. Une contrainte de noms la
   limite à `search.brave.com`, `qwant.com` et `search.lilo.org` : même volée, sa clé
   ne permet pas d'usurper un autre site. Elle est recréée quand cette liste change ou
   qu'il lui reste moins d'un an.

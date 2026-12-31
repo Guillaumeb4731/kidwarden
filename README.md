@@ -4,6 +4,10 @@
 
 **English** | [Français](README.fr.md)
 
+[![CI](https://github.com/Guillaumeb4731/kidwarden/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/Guillaumeb4731/kidwarden/actions/workflows/rust.yml)
+[![Release](https://img.shields.io/github/v/release/Guillaumeb4731/kidwarden?include_prereleases)](https://github.com/Guillaumeb4731/kidwarden/releases)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
 **KidWarden** is a free, open-source parental control app for Linux. It filters
 websites, limits screen time, enforces safe search and locks down browser settings,
 for each user account on the computer.
@@ -11,14 +15,12 @@ for each user account on the computer.
 > [!WARNING]
 > KidWarden is a pre-release (release candidate). Try it on a test machine first.
 
-<!-- Screenshot: add docs/screenshot.png, then uncomment the next line.
-![KidWarden main window](docs/screenshot.png)
--->
+![KidWarden screen time settings: daily limits and allowed hours for a child account](docs/images/screen-time-en.png)
 
 ## Features
 
 - **Web filtering**: blocklists by category (adult, malware, phishing…), your own
-  blocked and allowed sites, or an allowlist-only mode.
+  blocked and allowed sites and IP addresses, or an allowlist-only mode.
 - **Screen time**: allowed hours for each day, maximum session time and maximum web
   time, with on-screen warnings before time runs out.
 - **Safe search**: Google, YouTube, Bing, DuckDuckGo, Ecosia, Brave Search, Qwant
@@ -27,6 +29,8 @@ for each user account on the computer.
   and browser policies turn off DNS over HTTPS.
 - **Graphical app and command line**: changes require an administrator password.
 - **Four languages**: English, French, Spanish and Italian.
+
+![KidWarden web filtering: choosing the blocked categories](docs/images/categories-en.png)
 
 ## Installation
 
@@ -39,18 +43,25 @@ matching command in the download folder:
 
 | Distribution | Command |
 |---|---|
-| Debian, Ubuntu, Mint | `sudo apt install ./kidwarden*_amd64.deb` |
+| Debian 13+, Ubuntu, Mint | `sudo apt install ./kidwarden*_amd64.deb` |
 | Fedora | `sudo dnf install ./kidwarden*.x86_64.rpm` |
 | Arch, CachyOS | `sudo pacman -U ./kidwarden*.pkg.tar.zst` |
 
-Tested on Fedora 45, Ubuntu 26.04 and CachyOS.
+Tested on Fedora 45 (GNOME), Ubuntu 26.04 (GNOME) and CachyOS (KDE Plasma). Other
+versions and distributions have not been tested yet. Debian 12 is not supported: it
+does not provide `dnscrypt-proxy`.
+
+To check your downloads, put `SHA256SUMS` from the same release in the folder and run
+`sha256sum -c --ignore-missing SHA256SUMS`.
+
+To update, download the new packages and run the same command. Your settings are kept.
 
 ## Getting started
 
 1. Open **KidWarden** from the applications menu and enter an administrator password.
-2. Check the blocked categories. Filtering is on as soon as KidWarden is installed,
-   for every user account, yours included. To exempt your own account, turn on
-   privileged accounts and mark it as privileged.
+2. Check the blocked categories. Filtering starts by itself after installation, once
+   the lists have been downloaded. It applies to every user account, yours included.
+   To exempt your own account, turn on privileged accounts and mark it as privileged.
 3. Turn on time limits for your child's account and set its hours.
 
 Your child should have their own account, without administrator rights. Administrator
@@ -65,10 +76,22 @@ kidwardenctl status
 ## Known limits
 
 - Flatpak browsers, LibreWolf, Vivaldi and Opera do not read the browser policies.
-  KidWarden reports them. The firewall still redirects their DNS requests and blocks
-  known DNS-over-HTTPS servers.
+  KidWarden reports them. The firewall still redirects their ordinary DNS requests
+  and, in blocklist mode, blocks known DNS-over-HTTPS servers.
 - Outside strict allowlist mode, a site can still be reached directly by IP address
   unless that address is blocked.
+- KidWarden cannot stop someone who has the administrator password or who starts the
+  computer from a USB stick.
+
+## Privacy
+
+KidWarden has no account and no telemetry. Settings and usage counters stay on the
+computer, and DNS request logging is off by default. It connects to:
+
+- the servers that provide the filtering lists: Université Toulouse Capitole, GitHub,
+  pgl.yoyo.org and the Tor Project;
+- the DNS servers you choose, over an encrypted connection. The defaults are Google and
+  Cloudflare; you can [change them](docs/CONFIGURATION.en.md#dns-servers).
 
 ## Uninstall
 
@@ -83,21 +106,30 @@ KidWarden. On Fedora and Arch, your settings stay in `/etc/kidwarden`.
 
 ## Documentation
 
-The technical documentation is in French:
+- [Configuration and command line](docs/CONFIGURATION.en.md)
+- [Changelog](CHANGELOG.md)
 
-- [Configuration and command line](docs/CONFIGURATION.md)
+In French:
+
 - [Architecture and internals](docs/ARCHITECTURE.md)
 - [Building, packaging and releasing](docs/DEVELOPPEMENT.md)
-- [Progress and roadmap](docs/AVANCEMENT.md)
+- [Test results and roadmap](docs/AVANCEMENT.md)
 
 ## Contributing
 
 Bug reports and ideas are welcome in the
 [issues](https://github.com/Guillaumeb4731/kidwarden/issues), in English or French.
-Please include your distribution and the output of `kidwardenctl status`.
+Please include your distribution and the output of `kidwardenctl status`. To
+contribute code or a translation, read [CONTRIBUTING.md](CONTRIBUTING.md). Report
+security problems privately, as explained in [SECURITY.md](SECURITY.md).
 
-KidWarden is written in Rust, with a Tauri and Svelte interface. It aims to replace
-the CTparental shell scripts.
+## Credits
+
+KidWarden is written in Rust, with a Tauri and Svelte interface. It takes over the
+features of the [CTparental](https://gitlab.com/marsat/CTparental) shell scripts by
+Guillaume Marsat. Filtering relies on
+[dnscrypt-proxy](https://github.com/DNSCrypt/dnscrypt-proxy) and on the lists of
+[Université Toulouse Capitole](https://dsi.ut-capitole.fr/blacklists/).
 
 ## License
 

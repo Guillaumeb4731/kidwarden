@@ -1,77 +1,73 @@
-# Avancement
+# Vérifications et suite prévue
 
-Ce qui est fait, vérifié et prévu dans KidWarden.
+Ce qui a été essayé en conditions réelles, ce qui ne l'a pas été, et ce qui reste à faire.
+Les nouveautés de chaque version sont dans le [CHANGELOG](../CHANGELOG.md).
 Retour au [README](../README.fr.md).
 
-Fait :
+## Vérifié sur de vraies installations
 
-- fondations :
-  - configuration TOML et sa validation ;
-  - démon, socket et autorisation polkit ;
-  - `kidwardenctl` ;
-  - interface (état, catégories, domaines, recherche sécurisée, comptes et horaires,
-    mises à jour).
-- listes de filtrage : téléchargement, préparation, mise à jour automatique.
-- résolveur filtrant : fichiers de dnscrypt-proxy, service piloté par le démon,
-  surveillance.
-- pare-feu : table nftables des comptes filtrés.
-- horaires : décompte, verrouillage, fermeture des sessions, avertissements.
-- navigateurs : autorité de certification locale, magasin du système, politiques de
-  Firefox et de Chromium.
-- recherche sécurisée de Brave Search, Qwant et Lilo : redirections servies par le
-  démon en HTTPS.
-- tests :
-  - tests unitaires ;
-  - tests d'intégration du démon réel ;
-  - polkit vérifié sur Fedora : administrateur accepté, mauvais mot de passe refusé ;
-  - téléchargement réel des listes sous systemd, vérifié sur Fedora ;
-  - résolveur et pare-feu vérifiés sur Fedora (avec firewalld) : un compte filtré
-    est redirigé même s'il interroge 8.8.8.8, ses adresses bloquées et le port 853
-    sont rejetés, root et les comptes privilégiés passent.
-  - horaires vérifiés sur Fedora avec une vraie session : décompte, navigation
-    coupée au bout du temps web, compte verrouillé et session fermée à la fin de la
-    plage, déverrouillage quand les horaires changent.
-  - avertissements des horaires vus dans une session GNOME, sur Fedora 45 et Ubuntu
-    26.04 : chacun remplace le précédent, deux de la même minute sont réunis, et un
-    avertissement fermé n'empêche pas le suivant. Vus aussi sous KDE Plasma (CachyOS).
-  - navigateurs vérifiés sur Fedora 45 (Firefox 162, Chromium 159) : politiques
-    chargées (`about:policies`, `chrome://policy`), autorité approuvée par les deux
-    navigateurs et par OpenSSL, certificat hors de la contrainte de noms refusé,
-    `policies.json` de l'administrateur rendu intact au retrait.
-  - recherche sécurisée vérifiée sur Fedora 45 avec un compte filtré : Firefox et
-    Chromium arrivent sur `safe.search.brave.com` et `www.qwantjunior.com` sans
-    alerte de certificat ; root garde les vrais moteurs.
-  - navigateurs et recherche sécurisée vérifiés aussi sur Ubuntu 26.04, avec les
-    snaps de Firefox (154) et de Chromium (159) : politiques chargées, autorité
-    approuvée, redirections suivies, retrait propre (`update-ca-certificates
-    --fresh`).
-  - liste blanche stricte vérifiée sur Fedora 45 et Ubuntu 26.04 : site permis
-    accessible, accès direct par adresse refusé (sauf root), adresse refermée quand le
-    site est retiré, accès retrouvé après un redémarrage du démon et refus maintenu
-    quand il est arrêté.
-  - adresses vérifiées sur Fedora 45, Ubuntu 26.04 et CachyOS : adresse bloquée refusée
-    à tous les comptes, root compris ; adresse permise joignable malgré sa catégorie ;
-    serveur du réseau local non décompté, et joignable une fois le temps web épuisé.
-  - sur CachyOS (Arch, KDE Plasma, ufw actif) : paquets installés, réglages de la liste
-    blanche stricte dans l'interface, et Firefox en mode strict (Wikipédia avec ses
-    images ; site interdit et accès direct par adresse refusés).
-  - paquets vérifiés sur Fedora 45 (rpm) et Ubuntu 26.04 (deb), sur des machines
-    neuves : service démarré, `resolve` retiré, listes, résolveur et pare-feu en
-    place ; mise à jour, puis désinstallation (et purge) qui remettent
-    `nsswitch.conf` et retirent politiques, autorité et table nftables. Paquets
-    Arch installés et retirés dans un conteneur.
-- paquets `kidwarden` et `kidwarden-gui` : deb, rpm, Arch.
-- traductions : français, anglais, espagnol et italien pour l'interface,
-  `kidwardenctl`, les messages du démon et le catalogue des catégories.
-  - vérifiées sur Fedora 45 et Ubuntu 26.04 (paquets) : `kidwardenctl` dans les
-    quatre langues et ses replis (`LANGUAGE`, locale C, langue non traduite),
-    problèmes de configuration dans la langue du client, journal du démon dans
-    celle du système, interface en espagnol et en italien (catégories comprises).
+Ces essais ont eu lieu dans des machines virtuelles, au fil des préversions : ils n'ont pas
+tous été refaits à chaque version. Une case vide veut dire « non vérifié ».
 
-À faire : le reste du shell (paragraphes « Reste du shell non repris » de [ARCHITECTURE.md](ARCHITECTURE.md)), et :
+| | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) |
+|---|:---:|:---:|:---:|
+| Installation des paquets | ✓ | ✓ | ✓ |
+| Désinstallation des paquets | ✓ | ✓ | conteneur Arch |
+| Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) |
+| Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | |
+| Temps web : décompte et coupure | ✓ | ✓ | ✓ |
+| Horaires : verrouillage et fermeture de session | ✓ | | |
+| Avertissements à l'écran | ✓ | ✓ | ✓ |
+| Liste blanche stricte | ✓ | ✓ | ✓ |
+| Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ |
+| Traductions | ✓ | ✓ | |
 
-- l'export et l'import de la configuration dans l'interface (`-exp`, `-imp`) ;
-  `kidwardenctl config show` et `config apply` le font en ligne de commande ;
-- la synchronisation entre un serveur et des postes clients (`-srvon`, `-syncon`,
-  `-csync`) ;
-- le mot de passe de GRUB (`-grubPon`), qui dépend du chargeur de démarrage.
+Détail des essais :
+
+- **Autorisation** (Fedora) : administrateur accepté, mauvais mot de passe refusé.
+- **Filtrage** (Fedora) : un compte filtré est redirigé même s'il interroge 8.8.8.8, ses
+  adresses bloquées et le port 853 sont rejetés ; root et les comptes privilégiés passent.
+- **Horaires** (Fedora, vraie session) : navigation coupée au bout du temps web, compte
+  verrouillé et session fermée à la fin de la plage, déverrouillage quand les horaires
+  changent.
+- **Avertissements** : chacun remplace le précédent, deux de la même minute sont réunis,
+  et un avertissement fermé n'empêche pas le suivant.
+- **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
+  de Chromium 159) : politiques chargées, autorité approuvée, retrait propre. Sur Fedora,
+  un certificat hors de la contrainte de noms est refusé et le `policies.json` de
+  l'administrateur est rendu intact.
+- **Recherche sécurisée** : Firefox et Chromium arrivent sur `safe.search.brave.com` et
+  `www.qwantjunior.com` sans alerte de certificat ; root garde les vrais moteurs.
+- **Liste blanche stricte** : site permis accessible, accès direct par adresse refusé
+  (sauf root), adresse refermée quand le site est retiré, accès retrouvé après un
+  redémarrage du démon et refus maintenu quand il est arrêté. Sur CachyOS, Firefox affiche
+  Wikipédia avec ses images.
+- **Adresses** : adresse bloquée refusée à tous les comptes, root compris ; adresse permise
+  joignable malgré sa catégorie ; serveur du réseau local non décompté, et joignable une
+  fois le temps web épuisé.
+- **Paquets** (Fedora et Ubuntu, machines neuves) : service démarré, `resolve` retiré,
+  listes, résolveur et pare-feu en place ; mise à jour, puis désinstallation (et purge) qui
+  remettent `nsswitch.conf` et retirent politiques, autorité et table nftables.
+- **Traductions** : `kidwardenctl` dans les quatre langues et ses replis, journal du démon
+  dans la langue du système, interface en espagnol et en italien.
+
+La CI lance aussi les tests unitaires et les tests d'intégration du démon à chaque
+changement.
+
+## Pas encore vérifié
+
+- Debian, Linux Mint et le bureau Cinnamon ;
+- les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
+- une navigation longue en liste blanche stricte.
+
+## À faire
+
+Fonctions de CTparental encore absentes :
+
+| Fonction | Option de CTparental | Remarque |
+|---|---|---|
+| Export et import des réglages dans l'interface | `-exp`, `-imp` | possible [en ligne de commande](CONFIGURATION.md#sauvegarder-et-restaurer) |
+| Journaux du pare-feu et des sessions sur un an | `-logon` | |
+| Pare-feu complet, tout fermé sauf quelques ports | `IPRULES` | |
+| Synchronisation entre un serveur et des postes | `-srvon`, `-syncon`, `-csync` | |
+| Mot de passe de GRUB | `-grubPon` | dépend du chargeur de démarrage |

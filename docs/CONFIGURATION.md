@@ -1,52 +1,120 @@
 # Configuration
 
 Fichier de configuration et ligne de commande de KidWarden.
-Retour au [README](../README.fr.md).
+[English](CONFIGURATION.en.md) | **Français** · Retour au [README](../README.fr.md).
+
+L'interface graphique suffit pour l'usage courant. Le fichier et la commande servent à
+sauvegarder les réglages, à les copier sur un autre ordinateur ou à administrer à distance.
 
 ## Fichier `kidwarden.toml`
 
-Le fichier est `/etc/kidwarden/kidwarden.toml`, et
-[core/src/config.rs](../core/src/config.rs) le documente champ par champ.
+Le fichier est `/etc/kidwarden/kidwarden.toml`. Exemple :
 
 ```toml
 version = 1
 
 [filtering]
 enabled = true
-mode = "blacklist"              # ou "whitelist"
+mode = "blacklist"
 blacklist = ["adult", "malware", "phishing"]
 blocked_domains = ["exemple.com"]
 allowed_domains = ["wikipedia.org"]
-strict_whitelist = false        # liste blanche : adresses IP des sites permis seulement
-allowed_addresses = []          # toujours joignables : ["192.168.1.20", "192.168.1.0/24"]
-blocked_addresses = []          # bloquées pour tous les comptes, root compris
 
 [safesearch]
 google = true
 youtube = true
 
-[browsers]
-block_doh = true                # DNS sur HTTPS des navigateurs interdit
-
-[dns]
-servers = ["google", "cloudflare"]   # noms de la liste publique de dnscrypt-proxy
-log = false                          # journal des requêtes dans /var/log/kidwarden-dnscrypt
+[privileged]
+enabled = true
 
 [time_limits]
 enabled = true
-# hors du temps web ; valeur par défaut : les réseaux locaux
-uncounted_addresses = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"]
+
+[users.parent]
+privileged = true
 
 [users.enfant]
 time_limits = true
 
 [users.enfant.schedule.monday]
-minutes = 120                   # temps de session maximum
-web_minutes = 60                # temps web maximum
+minutes = 120
+web_minutes = 60
 hours = ["08:00-12:00", "14:00-20:00"]
 ```
 
-Le fichier se modifie à la main :
+Une clé absente prend sa valeur par défaut. Une clé inconnue est refusée.
+
+### Filtrage : `[filtering]`
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `enabled` | `true` | active le filtrage |
+| `mode` | `"blacklist"` | `"blacklist"` : tout est permis sauf ce qui est bloqué ; `"whitelist"` : tout est bloqué sauf ce qui est permis |
+| `blacklist` | 29 catégories | catégories bloquées en mode liste noire |
+| `whitelist` | `[]` | catégories permises en mode liste blanche |
+| `blocked_domains` | `[]` | sites toujours bloqués, sous-domaines compris |
+| `allowed_domains` | `[]` | sites toujours permis, sous-domaines compris |
+| `strict_whitelist` | `false` | en liste blanche, refuse aussi l'accès direct par adresse IP |
+| `allowed_addresses` | `[]` | adresses ou réseaux toujours joignables, par exemple `"192.168.1.20"` ou `"192.168.1.0/24"` |
+| `blocked_addresses` | `[]` | adresses ou réseaux bloqués pour tous les comptes, root compris ; ils l'emportent sur les adresses permises |
+
+`kidwardenctl categories` donne le nom et la description des catégories.
+
+### Recherche sécurisée : `[safesearch]`
+
+`google`, `youtube`, `bing`, `duckduckgo`, `qwant`, `brave`, `ecosia` et `lilo` valent
+tous `true` par défaut.
+
+### Navigateurs : `[browsers]`
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `block_doh` | `true` | interdit le DNS sur HTTPS dans les navigateurs, qui contournerait le filtre |
+
+### Serveurs DNS
+
+Section `[dns]` :
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `servers` | `["google", "cloudflare"]` | serveurs utilisés, par leur nom dans la [liste publique de dnscrypt-proxy](https://dnscrypt.info/public-servers) ; 1 à 16 |
+| `log` | `false` | journal des requêtes dans `/var/log/kidwarden-dnscrypt` |
+
+### Mise à jour des listes : `[updates]`
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `auto` | `true` | met les listes à jour automatiquement |
+| `interval_days` | `7` | intervalle en jours, de 1 à 30 |
+
+### Horaires : `[time_limits]`
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `enabled` | `false` | active les horaires et les temps maximum |
+| `uncounted_addresses` | réseaux locaux | adresses qui ne comptent pas dans le temps web et restent joignables quand il est épuisé |
+
+Les réseaux locaux par défaut sont `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`fc00::/7` et `fe80::/10`.
+
+### Comptes : `[privileged]` et `[users.NOM]`
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `[privileged]` `enabled` | `false` | tient compte des comptes privilégiés |
+| `[users.NOM]` `privileged` | `false` | ce compte n'est pas filtré, si `[privileged]` est activé |
+| `[users.NOM]` `time_limits` | `false` | applique les horaires à ce compte, si `[time_limits]` est activé |
+
+Les limites se règlent par jour, dans `[users.NOM.schedule.JOUR]`, de `monday` à
+`sunday`. Un jour absent n'a aucune limite.
+
+| Clé | Rôle |
+|---|---|
+| `minutes` | temps de session maximum dans la journée |
+| `web_minutes` | temps web maximum dans la journée, au plus `minutes` |
+| `hours` | plages autorisées, 4 au plus ; la session est fermée à l'heure de fin, et `23:59` va jusqu'à minuit |
+
+## Modifier le fichier à la main
 
 - **Prise en compte** : le démon le relit dès qu'il change.
 - **Fichier invalide** : le démon garde la version précédente et signale l'erreur
@@ -58,16 +126,32 @@ Le fichier se modifie à la main :
 
 ## Commande `kidwardenctl`
 
-```
-kidwardenctl status | categories | users
-kidwardenctl config show | check FICHIER | apply FICHIER | edit
-kidwardenctl filter on|off
-kidwardenctl mode blacklist|whitelist
-kidwardenctl strict on|off
-kidwardenctl time-limits on|off
-kidwardenctl lists | lists update
-kidwardenctl dns | firewall | browsers | safesearch | hours
+| Commande | Rôle |
+|---|---|
+| `status` | état du démon et du filtrage |
+| `categories`, `users` | catégories connues, comptes de l'ordinateur |
+| `config show` | affiche la configuration |
+| `config check FICHIER` | vérifie un fichier sans l'appliquer |
+| `config apply FICHIER` | vérifie puis applique un fichier |
+| `config edit` | modifie la configuration dans `$EDITOR` |
+| `filter on\|off` | active ou suspend le filtrage |
+| `mode blacklist\|whitelist` | change le mode de filtrage |
+| `strict on\|off` | active ou désactive la liste blanche stricte |
+| `time-limits on\|off` | active ou suspend les horaires |
+| `lists`, `lists update` | état des listes, mise à jour immédiate |
+| `dns`, `firewall`, `browsers`, `safesearch` | état de chaque partie |
+| `hours` | temps utilisé aujourd'hui par chaque compte limité |
+
+Lire ou modifier la configuration demande le mot de passe d'un administrateur. Dans un
+terminal sans agent polkit (une session ssh par exemple), `kidwardenctl` lance l'agent
+texte `pkttyagent` le temps de le demander.
+
+### Sauvegarder et restaurer
+
+```sh
+kidwardenctl config show > kidwarden-sauvegarde.toml
+kidwardenctl config apply kidwarden-sauvegarde.toml
 ```
 
-Dans un terminal sans agent polkit (une session ssh par exemple), `kidwardenctl`
-lance l'agent texte `pkttyagent` le temps de demander le mot de passe.
+Sur un autre ordinateur, les comptes cités dans le fichier doivent exister : sinon,
+adaptez d'abord les sections `[users.NOM]`.

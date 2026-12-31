@@ -1,0 +1,26 @@
+# Changelog
+
+Changes that matter to users. Every version is on the
+[releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
+
+## 0.1.0-rc.4 (2026-12-31)
+
+- Blocked addresses: IP addresses and networks that no account can reach.
+- Allowed addresses now also work in blocklist mode.
+- Addresses that do not count as web time. **Local networks are now excluded by default**:
+  a router or a home server no longer uses up web time.
+
+## 0.1.0-rc.3 (2026-12-31)
+
+- Strict allowlist: accounts can only reach the IP addresses of allowed sites.
+- Allowed addresses, for a home server or a printer in strict allowlist mode.
+
+## 0.1.0-rc.2 (2026-12-31)
+
+- Each time warning now replaces the previous one instead of waiting behind it.
+
+## 0.1.0-rc.1 (2026-12-30)
+
+First public pre-release: web filtering by category, per-account firewall, screen time
+limits, safe search, browser policies, graphical app and command line, in English, French,
+Spanish and Italian. Packages for deb, rpm and Arch.

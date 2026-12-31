@@ -4,6 +4,10 @@
 
 [English](README.md) | **Français**
 
+[![CI](https://github.com/Guillaumeb4731/kidwarden/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/Guillaumeb4731/kidwarden/actions/workflows/rust.yml)
+[![Version](https://img.shields.io/github/v/release/Guillaumeb4731/kidwarden?include_prereleases)](https://github.com/Guillaumeb4731/kidwarden/releases)
+[![Licence : GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
 **KidWarden** est un logiciel libre de contrôle parental pour Linux. Il filtre les
 sites web, limite le temps d'écran, impose la recherche sécurisée et verrouille les
 réglages des navigateurs, pour chaque compte de l'ordinateur.
@@ -12,14 +16,13 @@ réglages des navigateurs, pour chaque compte de l'ordinateur.
 > KidWarden est une préversion (release candidate). Essayez-le d'abord sur une
 > machine de test.
 
-<!-- Capture : ajouter docs/screenshot.png, puis décommenter la ligne suivante.
-![Fenêtre principale de KidWarden](docs/screenshot.png)
--->
+![Temps d'écran dans KidWarden : limites et plages horaires du compte d'un enfant](docs/images/screen-time-fr.png)
 
 ## Fonctions
 
 - **Filtrage web** : listes noires par catégorie (adulte, logiciels malveillants,
-  hameçonnage…), vos propres sites bloqués ou permis, ou une liste blanche seule.
+  hameçonnage…), vos propres sites et adresses IP bloqués ou permis, ou une liste
+  blanche seule.
 - **Temps d'écran** : plages horaires pour chaque jour, temps de session et temps web
   maximum, avec des avertissements à l'écran avant la fin.
 - **Recherche sécurisée** : Google, YouTube, Bing, DuckDuckGo, Ecosia, Brave Search,
@@ -29,6 +32,8 @@ réglages des navigateurs, pour chaque compte de l'ordinateur.
 - **Interface graphique et ligne de commande** : modifier un réglage demande le mot de
   passe d'un administrateur.
 - **Quatre langues** : français, anglais, espagnol et italien.
+
+![Filtrage web dans KidWarden : choix des catégories bloquées](docs/images/categories-fr.png)
 
 ## Installation
 
@@ -41,19 +46,28 @@ la commande correspondante dans le dossier de téléchargement :
 
 | Distribution | Commande |
 |---|---|
-| Debian, Ubuntu, Mint | `sudo apt install ./kidwarden*_amd64.deb` |
+| Debian 13+, Ubuntu, Mint | `sudo apt install ./kidwarden*_amd64.deb` |
 | Fedora | `sudo dnf install ./kidwarden*.x86_64.rpm` |
 | Arch, CachyOS | `sudo pacman -U ./kidwarden*.pkg.tar.zst` |
 
-Testé sur Fedora 45, Ubuntu 26.04 et CachyOS.
+Testé sur Fedora 45 (GNOME), Ubuntu 26.04 (GNOME) et CachyOS (KDE Plasma). Les autres
+versions et distributions n'ont pas encore été essayées. Debian 12 n'est pas prise en
+charge : elle ne fournit pas `dnscrypt-proxy`.
+
+Pour vérifier vos téléchargements, placez le fichier `SHA256SUMS` de la même version
+dans le dossier et lancez `sha256sum -c --ignore-missing SHA256SUMS`.
+
+Pour mettre à jour, téléchargez les nouveaux paquets et relancez la même commande. Vos
+réglages sont gardés.
 
 ## Premiers pas
 
 1. Ouvrez **KidWarden** depuis le menu des applications et entrez le mot de passe d'un
    administrateur.
-2. Vérifiez les catégories bloquées. Le filtrage est actif dès l'installation, pour
-   tous les comptes, le vôtre compris. Pour en exempter votre compte, activez les
-   comptes privilégiés et marquez-le comme privilégié.
+2. Vérifiez les catégories bloquées. Le filtrage démarre de lui-même après
+   l'installation, une fois les listes téléchargées. Il s'applique à tous les comptes,
+   le vôtre compris. Pour en exempter votre compte, activez les comptes privilégiés et
+   marquez-le comme privilégié.
 3. Activez les limites de temps pour le compte de votre enfant et réglez ses horaires.
 
 Votre enfant doit avoir son propre compte, sans droits d'administrateur. Les comptes
@@ -68,10 +82,25 @@ kidwardenctl status
 ## Limites connues
 
 - Les navigateurs Flatpak, LibreWolf, Vivaldi et Opera ne lisent pas les politiques
-  des navigateurs. KidWarden les signale. Le pare-feu renvoie toujours leurs requêtes DNS
-  vers le filtre et bloque les serveurs DNS sur HTTPS connus.
+  des navigateurs. KidWarden les signale. Le pare-feu renvoie toujours leurs requêtes
+  DNS ordinaires vers le filtre et, en mode liste noire, bloque les serveurs DNS sur
+  HTTPS connus.
 - Hors du mode liste blanche stricte, un site reste joignable directement par son
   adresse IP si cette adresse n'est pas bloquée.
+- KidWarden n'arrête pas une personne qui connaît le mot de passe d'un administrateur
+  ou qui démarre l'ordinateur sur une clé USB.
+
+## Vie privée
+
+KidWarden ne demande pas de compte en ligne et n'envoie aucune statistique. Les réglages
+et les compteurs de temps restent sur l'ordinateur, et le journal des requêtes DNS est
+désactivé par défaut. Il se connecte :
+
+- aux serveurs qui fournissent les listes de filtrage : université Toulouse Capitole,
+  GitHub, pgl.yoyo.org et le projet Tor ;
+- aux serveurs DNS que vous choisissez, par une connexion chiffrée. Par défaut, ce sont
+  ceux de Google et de Cloudflare ; vous pouvez
+  [les changer](docs/CONFIGURATION.md#serveurs-dns).
 
 ## Désinstallation
 
@@ -90,16 +119,24 @@ dans `/etc/kidwarden`.
 - [Configuration et ligne de commande](docs/CONFIGURATION.md)
 - [Architecture et fonctionnement](docs/ARCHITECTURE.md)
 - [Compilation, paquets et publication](docs/DEVELOPPEMENT.md)
-- [Avancement et suite prévue](docs/AVANCEMENT.md)
+- [Vérifications et suite prévue](docs/AVANCEMENT.md)
+- [Journal des versions](CHANGELOG.md) (en anglais)
 
 ## Contribuer
 
 Signalez un bug ou proposez une idée dans les
 [tickets](https://github.com/Guillaumeb4731/kidwarden/issues), en français ou en
-anglais. Indiquez votre distribution et le résultat de `kidwardenctl status`.
+anglais. Indiquez votre distribution et le résultat de `kidwardenctl status`. Pour
+proposer du code ou une traduction, lisez [CONTRIBUTING.md](CONTRIBUTING.md). Signalez
+un problème de sécurité en privé, comme l'explique [SECURITY.md](SECURITY.md).
 
-KidWarden est écrit en Rust, avec une interface Tauri et Svelte. Il remplace à terme
-les scripts shell de CTparental.
+## Remerciements
+
+KidWarden est écrit en Rust, avec une interface Tauri et Svelte. Il reprend les fonctions
+des scripts shell de [CTparental](https://gitlab.com/marsat/CTparental), de Guillaume
+Marsat. Le filtrage s'appuie sur
+[dnscrypt-proxy](https://github.com/DNSCrypt/dnscrypt-proxy) et sur les listes de
+l'[université Toulouse Capitole](https://dsi.ut-capitole.fr/blacklists/).
 
 ## Licence
 
