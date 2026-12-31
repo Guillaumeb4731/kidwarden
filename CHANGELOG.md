@@ -5,8 +5,8 @@ Changes that matter to users. Every version is on the
 
 ## Unreleased
 
-- The Toulouse filtering lists are downloaded over HTTPS when FTP does not work, so
-  KidWarden can start filtering on networks that block FTP.
+- The Toulouse filtering lists are now downloaded over HTTPS, with FTP as a fallback.
+  Filtering can start on networks that block FTP, and the lists are protected in transit.
 
 ## 0.1.0-rc.4 (2026-12-31)
 

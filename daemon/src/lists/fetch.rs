@@ -1,6 +1,5 @@
-//! Téléchargements : FTP pour l'université de Toulouse, avec repli en HTTPS (réseaux qui
-//! bloquent le FTP) ; HTTPS pour les sources complémentaires. Tout est borné en temps et
-//! en taille.
+//! Téléchargements : HTTPS, avec repli en FTP pour l'université de Toulouse. Tout est
+//! borné en temps et en taille.
 
 use crate::texts as t;
 use kidwarden_core::i18n::Text;
@@ -21,7 +20,7 @@ const MAX_ARCHIVE: u64 = 512 << 20;
 /// Plus grande liste complémentaire acceptée.
 const MAX_LIST: u64 = 64 << 20;
 
-/// Où prendre la liste de Toulouse : serveur et dossier FTP, dossier HTTPS, fichiers.
+/// Où prendre la liste de Toulouse : dossier HTTPS, serveur et dossier FTP, fichiers.
 pub struct Server {
     pub host: &'static str,
     pub dir: &'static str,
@@ -45,20 +44,20 @@ pub enum Via {
     Https,
 }
 
-/// Essaie le FTP puis, s'il échoue, le HTTPS. Si les deux échouent, l'erreur dit pourquoi
-/// pour chacun.
-fn ftp_or_https<T>(
-    ftp: impl FnOnce() -> Result<T, Text>,
+/// Essaie le HTTPS, chiffré et authentifié, puis le FTP s'il échoue. Si les deux échouent,
+/// l'erreur dit pourquoi pour chacun.
+fn https_or_ftp<T>(
     https: impl FnOnce() -> Result<T, Text>,
+    ftp: impl FnOnce() -> Result<T, Text>,
 ) -> Result<(T, Via), Text> {
-    let ftp_error = match ftp() {
-        Ok(v) => return Ok((v, Via::Ftp)),
+    let https_error = match https() {
+        Ok(v) => return Ok((v, Via::Https)),
         Err(e) => e,
     };
-    eprintln!("{}", t::ftp_failed(&ftp_error).context(t::lists()));
-    match https() {
-        Ok(v) => Ok((v, Via::Https)),
-        Err(e) => Err(Text::join(&[ftp_error, e], " ; ")),
+    eprintln!("{}", t::https_failed(&https_error).context(t::lists()));
+    match ftp() {
+        Ok(v) => Ok((v, Via::Ftp)),
+        Err(e) => Err(Text::join(&[https_error, e], " ; ")),
     }
 }
 
@@ -91,19 +90,19 @@ impl Server {
 
     /// Somme MD5 de l'archive, lue dans MD5SUM.LST, et le moyen d'accès qui a marché.
     pub fn archive_md5(&self) -> Result<(String, Via), Text> {
-        ftp_or_https(|| self.md5_ftp(), || self.md5_https())
+        https_or_ftp(|| self.md5_https(), || self.md5_ftp())
     }
 
     /// Télécharge l'archive dans `dest` et vérifie sa somme MD5. `via` : le moyen d'accès
-    /// qui a donné la somme ; après un repli, le FTP n'est pas réessayé.
+    /// qui a donné la somme ; après un repli, le HTTPS n'est pas réessayé.
     pub fn download_archive(&self, dest: &Path, md5: &str, via: Via) -> Result<u64, Text> {
         match via {
-            Via::Ftp => ftp_or_https(
-                || self.archive_ftp(dest, md5),
+            Via::Https => https_or_ftp(
                 || self.archive_https(dest, md5),
+                || self.archive_ftp(dest, md5),
             )
             .map(|(size, _)| size),
-            Via::Https => self.archive_https(dest, md5),
+            Via::Ftp => self.archive_ftp(dest, md5),
         }
     }
 
@@ -244,19 +243,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn repli_en_https() {
+    fn repli_en_ftp() {
         let ko = |m: &'static str| move || Err::<u8, _>(Text::raw(m));
-        // le FTP répond : le HTTPS n'est pas essayé
+        // le HTTPS répond : le FTP n'est pas essayé
         assert_eq!(
-            ftp_or_https(|| Ok(1), || panic!("HTTPS essayé")).unwrap(),
-            (1, Via::Ftp)
+            https_or_ftp(|| Ok(1), || panic!("FTP essayé")).unwrap(),
+            (1, Via::Https)
         );
-        assert_eq!(
-            ftp_or_https(ko("bloqué"), || Ok(2)).unwrap(),
-            (2, Via::Https)
-        );
+        assert_eq!(https_or_ftp(ko("bloqué"), || Ok(2)).unwrap(), (2, Via::Ftp));
         // les deux échouent : les deux raisons sont données
-        let e = ftp_or_https(ko("bloqué"), ko("éteint"))
+        let e = https_or_ftp(ko("bloqué"), ko("éteint"))
             .unwrap_err()
             .to_string();
         assert!(e.contains("bloqué") && e.contains("éteint"), "{e}");

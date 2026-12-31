@@ -90,11 +90,11 @@ Le démon télécharge et prépare lui-même les listes dans `/var/lib/kidwarden
 Il remplace `CTparental -dl`, `CTblgen`, le minuteur `CTparentalaup` et la
 préparation faite par `adapt`.
 
-- **Université Toulouse Capitole** : l'archive `blacklists.tar.gz` est récupérée
-  par FTP, ou en HTTPS si le FTP échoue (certains réseaux le bloquent), en IPv4 dans les
-  deux cas (le serveur n'a pas d'IPv6). Sa somme MD5 est vérifiée avec
-  `MD5SUM.LST`, ce que le shell ne faisait pas. L'archive n'est retéléchargée que si
-  cette somme change.
+- **Université Toulouse Capitole** : l'archive `blacklists.tar.gz` est récupérée en
+  HTTPS, ou par FTP si le HTTPS échoue, en IPv4 dans les deux cas (le serveur n'a pas
+  d'IPv6). Sa somme MD5 est vérifiée avec `MD5SUM.LST`, ce que le shell ne faisait pas.
+  L'archive n'est retéléchargée que si cette somme change. Le FTP n'est ni chiffré ni
+  authentifié : le journal du démon signale chaque repli.
 - **Catégories générées** (`ct_doh_dot_doq`, `pgl_yoyo_org`, `tor_nodes`) : les
   sources publiques sont lues en HTTPS. Si une source ne répond pas, ou renvoie une
   liste anormalement courte, sa dernière version valable est reprise.
