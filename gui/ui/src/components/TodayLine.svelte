@@ -6,15 +6,14 @@
   let { name }: { name: string } = $props();
 
   const t = $derived(S.status.hours.users.find((u) => u.name === name));
-  const ok = $derived(t?.allowed || t?.admin);
+  const ok = $derived(t?.allowed);
   const of = (used: number, max: number | null) => (max == null ? `${used} min` : `${used} / ${max} min`);
 
   const parts = $derived.by(() => {
     if (!t) return [];
     const d = m.today;
     const out = [d.usage(of(t.minutes, t.max_minutes), of(t.web_minutes, t.max_web_minutes))];
-    if (t.admin) out.push(d.admin);
-    else if (!t.allowed) out.push(t.locked ? d.outsideLocked : d.outside);
+    if (!t.allowed) out.push(t.locked ? d.outsideLocked : d.outside);
     else if (t.remaining != null) out.push(d.closing(t.remaining));
     if (t.web_blocked) out.push(d.webCut);
     return out;

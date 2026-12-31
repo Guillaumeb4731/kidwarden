@@ -244,11 +244,11 @@ Comandi:
         es: "horarios desactivados",
         it: "orari disattivati",
     }
-    pub fn admin_never_locked() {
-        fr: "administrateur, jamais verrouillé",
-        en: "administrator, never locked",
-        es: "administrador, nunca bloqueado",
-        it: "amministratore, mai bloccato",
+    pub fn administrator() {
+        fr: "administrateur",
+        en: "administrator",
+        es: "administrador",
+        it: "amministratore",
     }
     pub fn outside_locked() {
         fr: "hors horaires, verrouillé",

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Page « État » : santé du démon et interrupteurs généraux.
   import { S } from "../lib/store.svelte.ts";
+  import { nobodyFiltered } from "../lib/config.ts";
   import { m, tx } from "../lib/i18n.ts";
   import DnsCard from "../components/DnsCard.svelte";
   import FirewallCard from "../components/FirewallCard.svelte";
@@ -24,6 +25,9 @@
 {#each S.status.browsers.warnings as warning}
   <div class="banner warn">{tx(warning)}</div>
 {/each}
+{#if nobodyFiltered(S.config, S.users)}
+  <div class="banner warn">{m.nobodyFiltered}</div>
+{/if}
 
 <DnsCard dns={S.status.dns} />
 {#if S.status.firewall.managed}<FirewallCard firewall={S.status.firewall} />{/if}
@@ -32,10 +36,6 @@
 <div class="cards">
   <FeatureCard title={m.status.filtering} bind:on={S.config.filtering.enabled}
     text={S.config.filtering.mode === "blacklist" ? m.status.filteringBlack : m.status.filteringWhite} />
-  <FeatureCard title={m.status.hours} bind:on={S.config.time_limits.enabled}
-    text={m.status.hoursText} />
-  <FeatureCard title={m.status.privileged} bind:on={S.config.privileged.enabled}
-    text={m.status.privilegedText} />
   <FeatureCard title={m.status.doh} bind:on={S.config.browsers.block_doh}
     text={m.status.dohText} />
   <FeatureCard title={m.status.auto} bind:on={S.config.updates.auto}

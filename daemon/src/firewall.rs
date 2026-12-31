@@ -94,14 +94,11 @@ fn strict(config: &Config) -> bool {
     config.filtering.mode == Mode::Whitelist && config.filtering.strict_whitelist
 }
 
-/// Comptes filtrés : tous les comptes humains, sauf les privilégiés quand les
-/// comptes privilégiés sont activés.
+/// Comptes filtrés : tous les comptes humains, sauf les privilégiés.
 pub fn filtered(config: &Config, users: &[SystemUser]) -> Vec<SystemUser> {
     users
         .iter()
-        .filter(|u| {
-            !(config.privileged.enabled && config.users.get(&u.name).is_some_and(|c| c.privileged))
-        })
+        .filter(|u| !config.is_privileged(u))
         .cloned()
         .collect()
 }
@@ -611,26 +608,30 @@ mod tests {
             SystemUser {
                 name: "parent".into(),
                 uid: 1000,
+                admin: true,
             },
             SystemUser {
                 name: "enfant".into(),
                 uid: 1001,
+                admin: false,
             },
         ];
         let mut c = Config::default();
-        c.users.insert(
-            "parent".into(),
-            User {
-                privileged: true,
+        let names = |c: &Config| -> Vec<String> {
+            filtered(c, &users).into_iter().map(|u| u.name).collect()
+        };
+        // sans réglage : tous, sauf les administrateurs
+        assert_eq!(names(&c), ["enfant"]);
+        let mut set = |name: &str, privileged| {
+            let user = User {
+                privileged: Some(privileged),
                 ..User::default()
-            },
-        );
-        // comptes privilégiés désactivés : tout le monde est filtré
-        assert_eq!(filtered(&c, &users).len(), 2);
-        c.privileged.enabled = true;
-        let f = filtered(&c, &users);
-        assert_eq!(f.len(), 1);
-        assert_eq!(f[0].name, "enfant");
+            };
+            c.users.insert(name.into(), user);
+        };
+        set("parent", false);
+        set("enfant", true);
+        assert_eq!(names(&c), ["parent"]);
     }
 
     #[test]

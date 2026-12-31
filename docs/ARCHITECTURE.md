@@ -154,8 +154,10 @@ seule table, `inet kidwarden`, d'un bloc (`nft -f -`, une transaction). Il la re
 quand le filtrage est désactivé.
 
 - **Comptes filtrés** : tous les comptes humains (uid entre `UID_MIN` et `UID_MAX`,
-  avec un dossier personnel). Quand `[privileged]` est activé, les comptes marqués
-  `privileged = true` ne le sont pas. Root et les services système ne le sont jamais.
+  avec un dossier personnel), sauf les privilégiés. Un compte suit son réglage
+  `privileged` ; sans réglage, un administrateur (`wheel`, `sudo`, `admin`) est privilégié
+  tant qu'il a ses droits, relus à chaque passage. Root et les services système ne sont
+  jamais filtrés.
 - **Pour ces comptes** :
   - les requêtes DNS (port 53, UDP et TCP, vers n'importe quel serveur) sont
     renvoyées au résolveur filtrant ;
@@ -280,7 +282,7 @@ que CTparental configurait pour ces redirections.
 
 Le démon remplace `updatetimelogin`, `readTimeFILECONF`, pam_time et les minuteurs
 `CTparentalskill` et `CTparentalnotify`. Ils s'appliquent quand `[time_limits]` est
-activé, aux comptes qui ont `time_limits = true`. Chaque minute :
+activé, aux comptes qui ont `time_limits = true`, sauf aux administrateurs. Chaque minute :
 
 - **Décompte** : une minute de session si le compte a une session ouverte (logind,
   état « active » ou « online »). Une minute de navigation s'il a une connexion
@@ -309,7 +311,7 @@ activé, aux comptes qui ont `time_limits = true`. Chaque minute :
   D-Bus de session : `notify-send` n'est plus nécessaire.
 - **Plages** : la fin est exclue, la session est fermée à l'heure de fin. `23:59` va
   jusqu'à minuit.
-- **Administrateurs** : un compte des groupes `wheel`, `sudo` ou `admin` est décompté
-  mais jamais verrouillé ni coupé, pour ne pas perdre l'accès à la machine.
+- **Administrateurs** : un compte des groupes `wheel`, `sudo` ou `admin` n'est ni
+  décompté, ni averti, ni verrouillé, pour ne pas perdre l'accès à la machine.
 
 `kidwardenctl hours` et la page Comptes et horaires montrent l'utilisation du jour.

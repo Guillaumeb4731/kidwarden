@@ -290,7 +290,8 @@ fn catalog(lists: &Lists) -> Vec<Category> {
 pub fn system_users() -> Result<Vec<SystemUser>, Text> {
     let passwd = std::fs::read_to_string("/etc/passwd").map_err(|e| Text::ctx("/etc/passwd", e))?;
     let defs = std::fs::read_to_string("/etc/login.defs").unwrap_or_default();
-    Ok(users::human_users(&passwd, &defs, |h| {
+    let group = std::fs::read_to_string("/etc/group").map_err(|e| Text::ctx("/etc/group", e))?;
+    Ok(users::human_users(&passwd, &group, &defs, |h| {
         Path::new(h).is_dir()
     }))
 }

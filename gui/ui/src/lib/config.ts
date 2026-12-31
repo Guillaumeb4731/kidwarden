@@ -1,11 +1,10 @@
 // Mise en forme de la configuration. Fonctions pures : ni écran, ni démon.
 
 import { DAYS } from "./constants.ts";
-import type { Config, DayLimits, UserConfig } from "./types.ts";
+import type { Config, DayLimits, SystemUser, UserConfig } from "./types.ts";
 
 export function emptyUser(): UserConfig {
   return {
-    privileged: false,
     time_limits: false,
     schedule: Object.fromEntries(DAYS.map((d) => [d, {}])) as UserConfig["schedule"],
   };
@@ -22,8 +21,18 @@ function normUser(u: UserConfig): UserConfig {
     if (day.hours?.length) out.hours = day.hours;
     schedule[d] = out;
   }
-  return { privileged: !!u.privileged, time_limits: !!u.time_limits, schedule };
+  const out: UserConfig = { time_limits: !!u.time_limits, schedule };
+  if (u.privileged !== undefined) out.privileged = u.privileged;
+  return out;
 }
+
+/// Compte non filtré ? Sans réglage, un administrateur l'est (core/src/config.rs, is_privileged).
+export const isPrivileged = (config: Config, name: string, admin: boolean): boolean =>
+  config.users[name]?.privileged ?? admin;
+
+/// Le filtrage est activé, mais tous les comptes de la machine y échappent.
+export const nobodyFiltered = (config: Config, users: SystemUser[]): boolean =>
+  config.filtering.enabled && users.every((u) => isPrivileged(config, u.name, u.admin));
 
 const EMPTY = JSON.stringify(emptyUser());
 const isEmpty = (u: UserConfig) => JSON.stringify(normUser(u)) === EMPTY;
