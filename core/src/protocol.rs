@@ -212,6 +212,9 @@ pub struct FirewallStatus {
     /// Adresses et réseaux rejetés pour ces comptes.
     pub blocked_ipv4: u64,
     pub blocked_ipv6: u64,
+    /// Liste blanche stricte : seules les adresses des sites permis sont joignables.
+    #[serde(default)]
+    pub strict: bool,
     /// Date du dernier chargement des règles (secondes depuis 1970).
     pub applied: Option<u64>,
     pub last_error: Option<Text>,

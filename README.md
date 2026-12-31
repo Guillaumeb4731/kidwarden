@@ -97,6 +97,8 @@ mode = "blacklist"              # ou "whitelist"
 blacklist = ["adult", "malware", "phishing"]
 blocked_domains = ["exemple.com"]
 allowed_domains = ["wikipedia.org"]
+strict_whitelist = false        # liste blanche : adresses IP des sites permis seulement
+allowed_addresses = []          # joignables en liste blanche stricte : ["192.168.1.20"]
 
 [safesearch]
 google = true
@@ -281,6 +283,7 @@ kidwardenctl status | categories | users
 kidwardenctl config show | check FICHIER | apply FICHIER | edit
 kidwardenctl filter on|off
 kidwardenctl mode blacklist|whitelist
+kidwardenctl strict on|off
 kidwardenctl time-limits on|off
 kidwardenctl lists | lists update
 kidwardenctl dns | firewall | browsers | safesearch | hours
@@ -372,6 +375,24 @@ quand le filtrage est désactivé.
   Les règles ne sont rechargées que si la configuration, les listes ou les comptes
   ont changé. Un nouveau compte est donc filtré dans la minute. Une table supprimée
   à la main est remise.
+- **Liste blanche stricte** (`strict_whitelist`, désactivée par défaut) : la liste
+  blanche seule ne filtre que les noms ; un accès direct par adresse IP passe. En mode
+  strict, un compte filtré ne joint que :
+  - les adresses que le résolveur vient de donner pour un nom permis. Ses requêtes DNS
+    passent par un relais du démon (`127.0.0.10:55` et `[::1]:55`, `daemon/src/relay.rs`),
+    qui ouvre ces adresses pour une heure avant de transmettre la réponse. Il ramène la
+    durée de vie des réponses à 60 s : les clients redemandent souvent, et retrouvent
+    leurs adresses après un rechargement des règles ;
+  - les adresses des catégories permises et celles de `allowed_addresses` (serveur ou
+    imprimante de la maison ; le réseau local n'est pas permis d'office) ;
+  - la boucle locale, et les connexions déjà établies.
+
+  Il remplace `WHITEIPONLY`, qui n'autorisait que les adresses des catégories : les
+  listes de Toulouse en ont 191 pour 72 476 domaines permis, presque tous les sites
+  permis étaient donc coupés. Limites : un site interdit hébergé à la même adresse
+  qu'un site permis (CDN) reste joignable par qui connaît cette adresse ; les
+  programmes qui n'utilisent pas le DNS (jeux, appels vidéo, pair à pair) ne
+  fonctionnent plus. Le DNS des comptes filtrés s'arrête avec le démon.
 - **Contournement par nss-resolve** : sur Fedora et Ubuntu, la ligne `hosts:` de
   `/etc/nsswitch.conf` contient souvent `resolve`. Les programmes résolvent alors les
   noms par systemd-resolved, en D-Bus, sans passer par le port 53. L'installation de
@@ -379,7 +400,6 @@ quand le filtrage est désactivé.
   défaut, le démon le signale dans `kidwardenctl status` et dans l'interface.
 - **Reste du shell non repris** :
   - le pare-feu complet `IPRULES` (tout fermé sauf quelques ports) ;
-  - `WHITEIPONLY` (en liste blanche, seules les adresses des catégories permises) ;
   - le fichier d'adresses bloquées pour tous les comptes ;
   - les journaux nftables par rsyslog.
 
@@ -524,7 +544,7 @@ Fait :
     plage, déverrouillage quand les horaires changent.
   - avertissements des horaires vus dans une session GNOME, sur Fedora 45 et Ubuntu
     26.04 : chacun remplace le précédent, deux de la même minute sont réunis, et un
-    avertissement fermé n'empêche pas le suivant.
+    avertissement fermé n'empêche pas le suivant. Vus aussi sous KDE Plasma (CachyOS).
   - navigateurs vérifiés sur Fedora 45 (Firefox 162, Chromium 159) : politiques
     chargées (`about:policies`, `chrome://policy`), autorité approuvée par les deux
     navigateurs et par OpenSSL, certificat hors de la contrainte de noms refusé,
@@ -536,6 +556,13 @@ Fait :
     snaps de Firefox (154) et de Chromium (159) : politiques chargées, autorité
     approuvée, redirections suivies, retrait propre (`update-ca-certificates
     --fresh`).
+  - liste blanche stricte vérifiée sur Fedora 45 et Ubuntu 26.04 : site permis
+    accessible, accès direct par adresse refusé (sauf root), adresse refermée quand le
+    site est retiré, accès retrouvé après un redémarrage du démon et refus maintenu
+    quand il est arrêté.
+  - sur CachyOS (Arch, KDE Plasma, ufw actif) : paquets installés, réglages de la liste
+    blanche stricte dans l'interface, et Firefox en mode strict (Wikipédia avec ses
+    images ; site interdit et accès direct par adresse refusés).
   - paquets vérifiés sur Fedora 45 (rpm) et Ubuntu 26.04 (deb), sur des machines
     neuves : service démarré, `resolve` retiré, listes, résolveur et pare-feu en
     place ; mise à jour, puis désinstallation (et purge) qui remettent

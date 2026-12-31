@@ -10,6 +10,8 @@
     const f = m.firewall;
     if (firewall.last_error) return ["off", m.failing, tx(firewall.last_error)];
     if (!firewall.active) return ["off", f.inactive, f.noRule];
+    if (firewall.strict && firewall.filtered_users.length)
+      return ["on", f.active, f.strict(firewall.filtered_users.join(", "))];
     return ["on", f.active, firewall.filtered_users.length
       ? f.filtered(firewall.filtered_users.join(", "), count(firewall.blocked_ipv4), count(firewall.blocked_ipv6))
       : f.noAccount];

@@ -9,6 +9,8 @@
 mod render;
 mod systemd;
 
+pub use render::LISTEN_V4;
+
 use crate::server::Shared;
 use crate::texts as t;
 use kidwarden_core::config::Config;

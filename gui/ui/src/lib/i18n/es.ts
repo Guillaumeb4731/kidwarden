@@ -49,6 +49,7 @@ export const es: Messages = {
     unreadable: "Número ilegible",
     ranges: "4 franjas como máximo, con la forma 08:00-12:00",
     domains: (bad) => `Nombre${s(bad.length)} no válido${s(bad.length)}: ${bad.join(", ")}`,
+    addresses: (bad) => `${bad.length === 1 ? "Dirección no válida" : "Direcciones no válidas"}: ${bad.join(", ")}`,
   },
   on: "Activado",
   off: "Desactivado",
@@ -88,6 +89,8 @@ export const es: Messages = {
     inactive: "Inactivo",
     noRule: "Ninguna regla en vigor.",
     active: "Activo",
+    strict: (users) =>
+      `Cuentas filtradas: ${users}. Solo se puede acceder a las direcciones de los sitios permitidos.`,
     filtered: (users, v4, v6) =>
       `Cuentas filtradas: ${users}. ${v4} direcciones IPv4 y ${v6} IPv6 rechazadas.`,
     noAccount: "Ninguna cuenta filtrada.",
@@ -118,6 +121,8 @@ export const es: Messages = {
     uncheckAll: "Deseleccionar todo",
     defaults: "Selección por defecto",
     checked: (n, total) => `${n} de ${total} marcada${s(n)}`,
+    strict: "Lista blanca estricta",
+    strictHint: "también prohíbe el acceso directo por dirección IP; algunos juegos y aplicaciones pueden dejar de funcionar",
     emptyWhite: "Ninguna categoría marcada: solo se podrá acceder a los dominios «siempre permitidos».",
     downloaded: "Categoría de las listas descargadas.",
     entries: (n, shown) => `${shown} entrada${s(n)}`,
@@ -130,6 +135,8 @@ export const es: Messages = {
     blockedText: "Bloqueados aunque no estén en ninguna categoría.",
     allowed: "Siempre permitidos",
     allowedText: "Permitidos aunque estén en una categoría bloqueada, o en modo lista blanca.",
+    addresses: "Direcciones permitidas",
+    addressesText: "Dispositivos o redes accesibles con la lista blanca estricta, como la impresora o el servidor de casa. Una dirección IP o una red (192.168.1.0/24) por línea.",
   },
   search: {
     lead: "Impone el modo seguro de los buscadores, que oculta los resultados para adultos.",

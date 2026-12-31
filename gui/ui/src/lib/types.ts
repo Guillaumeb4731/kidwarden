@@ -31,6 +31,8 @@ export interface Config {
     whitelist: string[];
     blocked_domains: string[];
     allowed_domains: string[];
+    strict_whitelist: boolean;
+    allowed_addresses: string[];
   };
   safesearch: Record<Engine, boolean>;
   time_limits: { enabled: boolean };
@@ -62,6 +64,7 @@ export interface Firewall {
   filtered_users: string[];
   blocked_ipv4: number;
   blocked_ipv6: number;
+  strict: boolean;
   applied: number | null;
   last_error: Text | null;
   warnings: Text[];

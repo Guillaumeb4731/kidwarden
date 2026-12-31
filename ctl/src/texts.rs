@@ -17,6 +17,7 @@ Commandes :
   config edit                     modifie la configuration dans $EDITOR
   filter on|off                   active ou suspend le filtrage
   mode blacklist|whitelist        mode de filtrage
+  strict on|off                   en liste blanche, adresses IP des sites permis seulement
   time-limits on|off              horaires et temps maximum
   lists                           état des listes de filtrage
   lists update                    met les listes à jour maintenant
@@ -38,6 +39,7 @@ Commands:
   config edit                     edits the configuration in $EDITOR
   filter on|off                   turns filtering on or suspends it
   mode blacklist|whitelist        filtering mode
+  strict on|off                   in whitelist mode, only the IP addresses of allowed sites
   time-limits on|off              schedules and maximum times
   lists                           filtering lists status
   lists update                    updates the lists now
@@ -59,6 +61,7 @@ Commands:
   config edit                     modifica la configuración en $EDITOR
   filter on|off                   activa o suspende el filtrado
   mode blacklist|whitelist        modo de filtrado
+  strict on|off                   en lista blanca, solo las direcciones IP de los sitios permitidos
   time-limits on|off              horarios y tiempos máximos
   lists                           estado de las listas de filtrado
   lists update                    actualiza las listas ahora
@@ -80,6 +83,7 @@ Comandi:
   config edit                     modifica la configurazione in $EDITOR
   filter on|off                   attiva o sospende il filtraggio
   mode blacklist|whitelist        modalità di filtraggio
+  strict on|off                   in lista bianca, solo gli indirizzi IP dei siti consentiti
   time-limits on|off              orari e tempi massimi
   lists                           stato delle liste di filtraggio
   lists update                    aggiorna le liste adesso
@@ -188,6 +192,7 @@ Comandi:
     pub fn l_warning() { fr: "ATTENTION", en: "WARNING", es: "ATENCIÓN", it: "ATTENZIONE", }
     pub fn l_last_error() { fr: "dernier échec", en: "last failure", es: "último fallo", it: "ultimo errore", }
     pub fn l_filtered() { fr: "comptes filtrés", en: "filtered accounts", es: "cuentas filtradas", it: "account filtrati", }
+    pub fn strict_whitelist() { fr: "liste blanche stricte", en: "strict whitelist", es: "lista blanca estricta", it: "lista bianca rigorosa", }
     pub fn l_ipv4() { fr: "IPv4 rejetées", en: "IPv4 rejected", es: "IPv4 rechazadas", it: "IPv4 respinti", }
     pub fn l_ipv6() { fr: "IPv6 rejetées", en: "IPv6 rejected", es: "IPv6 rechazadas", it: "IPv6 respinti", }
     pub fn l_rules() { fr: "règles du", en: "rules from", es: "reglas del", it: "regole del", }
