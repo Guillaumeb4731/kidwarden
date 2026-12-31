@@ -4,11 +4,14 @@
 //! partie filtrage. Pour chaque compte filtré :
 //! - ses requêtes DNS (port 53) sont renvoyées au résolveur filtrant ;
 //! - DNS-over-TLS et DNS-over-QUIC (port 853), qui le contourneraient, sont rejetés ;
-//! - les adresses IP des catégories bloquées sont rejetées.
+//! - les adresses IP des catégories bloquées sont rejetées ;
+//! - en liste blanche stricte, seules les adresses données par le résolveur (voir
+//!   relay.rs) et celles de la configuration sont joignables.
 //!
 //! La table est rechargée d'un bloc (`nft -f -`, une transaction) et seulement
 //! quand ce qui la compose a changé.
 
+use crate::relay::{self, Gate, Relay};
 use crate::texts as t;
 use kidwarden_core::config::{Config, Mode};
 use kidwarden_core::i18n::Text;
@@ -19,14 +22,14 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-const TABLE: &str = "inet kidwarden";
+pub const TABLE: &str = "inet kidwarden";
 /// Change quand la façon d'écrire les règles change.
-const FORMAT: &str = "kidwarden-nft-1";
+const FORMAT: &str = "kidwarden-nft-2";
 
 /// Ce dont dépendent les règles.
 pub struct Input {
@@ -47,6 +50,14 @@ pub struct Plan {
     pub v4: BTreeSet<(Ipv4Addr, u8)>,
     pub v6: BTreeSet<(Ipv6Addr, u8)>,
     pub v6_loopback: bool,
+    /// Liste blanche stricte : `v4` et `v6` sont alors les seules adresses permises,
+    /// avec celles que donne le résolveur, au lieu des adresses rejetées.
+    pub strict: bool,
+}
+
+/// Seules les adresses permises sont-elles joignables ?
+fn strict(config: &Config) -> bool {
+    config.filtering.mode == Mode::Whitelist && config.filtering.strict_whitelist
 }
 
 fn parse_v4(s: &str) -> Option<(Ipv4Addr, u8)> {
@@ -82,28 +93,37 @@ pub fn filtered(config: &Config, users: &[SystemUser]) -> Vec<SystemUser> {
         .collect()
 }
 
-/// Lit les adresses des catégories bloquées (mode liste noire seulement : en
-/// liste blanche, le résolveur bloque déjà tout nom non permis).
+/// Lit les adresses des catégories : bloquées en liste noire, permises en liste
+/// blanche stricte. En liste blanche simple, le résolveur bloque déjà tout nom non
+/// permis et les adresses restent libres.
 pub fn plan(input: &Input, uids: Vec<u32>) -> std::io::Result<Plan> {
     let mut p = Plan {
         uids,
         v6_loopback: input.v6_loopback,
+        strict: strict(&input.config),
         ..Plan::default()
     };
     let f = &input.config.filtering;
-    if f.mode == Mode::Blacklist {
-        for c in &f.blacklist {
-            if !input.index.categories.iter().any(|i| i.name == *c) {
-                continue;
-            }
-            let dir = input.gen_dir.join(c);
-            for line in BufReader::new(fs::File::open(dir.join("ipv4"))?).lines() {
-                p.v4.extend(parse_v4(line?.trim()));
-            }
-            for line in BufReader::new(fs::File::open(dir.join("ipv6"))?).lines() {
-                p.v6.extend(parse_v6(line?.trim()));
-            }
+    let categories: &[String] = match f.mode {
+        Mode::Blacklist => &f.blacklist,
+        Mode::Whitelist if p.strict => &f.whitelist,
+        Mode::Whitelist => &[],
+    };
+    for c in categories {
+        if !input.index.categories.iter().any(|i| i.name == *c) {
+            continue;
         }
+        let dir = input.gen_dir.join(c);
+        for line in BufReader::new(fs::File::open(dir.join("ipv4"))?).lines() {
+            p.v4.extend(parse_v4(line?.trim()));
+        }
+        for line in BufReader::new(fs::File::open(dir.join("ipv6"))?).lines() {
+            p.v6.extend(parse_v6(line?.trim()));
+        }
+    }
+    if p.strict {
+        p.v4.extend(f.allowed_addresses.iter().filter_map(|a| parse_v4(a)));
+        p.v6.extend(f.allowed_addresses.iter().filter_map(|a| parse_v6(a)));
     }
     Ok(p)
 }
@@ -125,8 +145,9 @@ fn elements<A: std::fmt::Display>(set: &BTreeSet<(A, u8)>, full: u8) -> String {
 
 /// Le script nft : la table est supprimée puis recréée dans la même transaction
 /// (ses ensembles sont donc vidés). « table … » d'abord : la suppression ne
-/// peut pas échouer si elle n'existe pas encore.
-pub fn script(p: &Plan) -> String {
+/// peut pas échouer si elle n'existe pas encore. `learned` : adresses données par le
+/// résolveur et secondes qu'il leur reste (liste blanche stricte).
+pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
     let mut s = format!("table {TABLE}\ndelete table {TABLE}\ntable {TABLE} {{\n");
     s.push_str("\tset filtered {\n\t\ttypeof meta skuid\n");
     if !p.uids.is_empty() {
@@ -140,9 +161,14 @@ pub fn script(p: &Plan) -> String {
         let _ = writeln!(s, "\t\telements = {{ {} }}", uids.join(", "));
     }
     s.push_str("\t}\n");
+    let (set_v4, set_v6) = if p.strict {
+        ("allowed_v4", "allowed_v6")
+    } else {
+        ("blocked_v4", "blocked_v6")
+    };
     for (name, kind, els) in [
-        ("blocked_v4", "ipv4_addr", elements(&p.v4, 32)),
-        ("blocked_v6", "ipv6_addr", elements(&p.v6, 128)),
+        (set_v4, "ipv4_addr", elements(&p.v4, 32)),
+        (set_v6, "ipv6_addr", elements(&p.v6, 128)),
     ] {
         let _ = writeln!(
             s,
@@ -152,6 +178,23 @@ pub fn script(p: &Plan) -> String {
             let _ = writeln!(s, "\t\telements = {{ {els} }}");
         }
         s.push_str("\t}\n");
+    }
+    if p.strict {
+        for (name, kind, v4) in [
+            ("learned_v4", "ipv4_addr", true),
+            ("learned_v6", "ipv6_addr", false),
+        ] {
+            let _ = writeln!(s, "\tset {name} {{\n\t\ttype {kind}\n\t\tflags timeout");
+            let els: Vec<String> = learned
+                .iter()
+                .filter(|(a, _)| a.is_ipv4() == v4)
+                .map(|(a, left)| format!("{a} timeout {left}s"))
+                .collect();
+            if !els.is_empty() {
+                let _ = writeln!(s, "\t\telements = {{ {} }}", els.join(",\n\t\t\t"));
+            }
+            s.push_str("\t}\n");
+        }
     }
     // saut explicite vers les chaînes des comptes filtrés : un paquet sans socket
     // (émis par le noyau) n'a pas d'uid et reste hors du filtrage
@@ -169,20 +212,38 @@ pub fn script(p: &Plan) -> String {
     if !p.v6_loopback {
         s.push_str("\t\tmeta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 reject\n");
     }
-    s.push_str(
+    s.push_str(if p.strict {
+        // connexions déjà ouvertes : une adresse peut se refermer pendant un long
+        // téléchargement. Boucle locale : résolveur, impression, recherche sécurisée ;
+        // par adresse, car l'interface d'un paquet redirigé reste celle d'origine
+        "\t\tct state established accept\n\
+         \t\tip daddr 127.0.0.0/8 accept\n\
+         \t\tip6 daddr ::1 accept\n\
+         \t\tip daddr @allowed_v4 accept\n\
+         \t\tip6 daddr @allowed_v6 accept\n\
+         \t\tip daddr @learned_v4 accept\n\
+         \t\tip6 daddr @learned_v6 accept\n\
+         \t\treject\n"
+    } else {
         "\t\tip daddr @blocked_v4 reject\n\
-         \t\tip6 daddr @blocked_v6 reject\n\
-         \t}\n\
-         \tchain dns_output {\n\
+         \t\tip6 daddr @blocked_v6 reject\n"
+    });
+    // en liste blanche stricte, les requêtes passent par le relais
+    let port = if p.strict { 55 } else { 54 };
+    let _ = write!(
+        s,
+        "\t}}\n\
+         \tchain dns_output {{\n\
          \t\ttype nat hook output priority dstnat; policy accept;\n\
          \t\tmeta skuid @filtered jump filtered_dns\n\
-         \t}\n\
-         \tchain filtered_dns {\n\
-         \t\tmeta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 dnat ip to 127.0.0.10:54\n",
+         \t}}\n\
+         \tchain filtered_dns {{\n\
+         \t\tmeta nfproto ipv4 meta l4proto {{ tcp, udp }} th dport 53 dnat ip to 127.0.0.10:{port}\n",
     );
     if p.v6_loopback {
-        s.push_str(
-            "\t\tmeta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 dnat ip6 to [::1]:54\n",
+        let _ = writeln!(
+            s,
+            "\t\tmeta nfproto ipv6 meta l4proto {{ tcp, udp }} th dport 53 dnat ip6 to [::1]:{port}"
         );
     }
     s.push_str("\t}\n}\n");
@@ -197,7 +258,7 @@ fn nft_binary() -> Option<PathBuf> {
 }
 
 /// Charge un script par `nft -f -`.
-fn nft_load(text: &str) -> Result<(), Text> {
+pub fn nft_load(text: &str) -> Result<(), Text> {
     let nft = nft_binary().ok_or_else(t::nft_missing)?;
     let mut child = Command::new(nft)
         .args(["-f", "-"])
@@ -249,12 +310,38 @@ pub fn warnings(nsswitch: &str) -> Vec<Text> {
 pub struct Firewall {
     managed: bool,
     inner: Mutex<State>,
+    /// Adresses ouvertes et relais DNS de la liste blanche stricte.
+    gate: Arc<Gate>,
+    relay: tokio::sync::Mutex<Option<Relay>>,
 }
 
 #[derive(Default)]
 struct State {
     status: FirewallStatus,
     fingerprint: Option<String>,
+    /// Empreinte des noms permis : ses changements referment les adresses ouvertes.
+    names: Option<String>,
+}
+
+fn digest(data: &[u8]) -> String {
+    Md5::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Ce qui décide des noms permis en liste blanche.
+fn names_fingerprint(i: &Input) -> String {
+    let f = &i.config.filtering;
+    digest(
+        &serde_json::to_vec(&(
+            &f.whitelist,
+            &f.allowed_domains,
+            &i.config.safesearch,
+            (&i.index.fingerprint, i.index.created),
+        ))
+        .expect("empreinte sérialisable"),
+    )
 }
 
 fn fingerprint(input: Option<&Input>, uids: &[u32], web_blocked: &[u32]) -> String {
@@ -265,14 +352,13 @@ fn fingerprint(input: Option<&Input>, uids: &[u32], web_blocked: &[u32]) -> Stri
             (&i.index.fingerprint, i.index.created),
             &i.gen_dir,
             i.v6_loopback,
+            strict(&i.config)
+                .then(|| (names_fingerprint(i), &i.config.filtering.allowed_addresses)),
         )
     });
     let data =
         serde_json::to_vec(&(FORMAT, parts, uids, web_blocked)).expect("empreinte sérialisable");
-    Md5::digest(&data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    digest(&data)
 }
 
 impl Firewall {
@@ -285,7 +371,10 @@ impl Firewall {
                     ..FirewallStatus::default()
                 },
                 fingerprint: None,
+                names: None,
             }),
+            gate: Gate::new(),
+            relay: tokio::sync::Mutex::new(None),
         }
     }
 
@@ -305,6 +394,35 @@ impl Firewall {
         s.fingerprint = None;
     }
 
+    /// Démarre ou arrête le relais DNS de la liste blanche stricte.
+    async fn update_relay(&self, input: Option<&Input>) -> Result<(), Text> {
+        let mut relay = self.relay.lock().await;
+        let Some(input) = input.filter(|i| strict(&i.config)) else {
+            *relay = None;
+            self.gate.clear();
+            self.lock().names = None;
+            return Ok(());
+        };
+        let names = Some(names_fingerprint(input));
+        if self.lock().names != names {
+            self.gate.clear();
+            self.lock().names = names;
+        }
+        let parse = |a: &str| a.parse::<SocketAddr>().expect("adresse valable");
+        let mut listen = vec![parse(relay::LISTEN_V4)];
+        if input.v6_loopback {
+            listen.push(parse(relay::LISTEN_V6));
+        }
+        if !relay.as_ref().is_some_and(|r| r.serves(&listen)) {
+            // l'ancien libère ses ports d'abord
+            *relay = None;
+            let upstream = parse(crate::dns::LISTEN_V4);
+            let started = Relay::start(&listen, upstream, &self.gate).await;
+            *relay = Some(started.map_err(|e| e.context(t::dns_relay()))?);
+        }
+        Ok(())
+    }
+
     /// Met la table en place, ou la retire quand il n'y a ni filtrage (`None`) ni
     /// compte sans navigation.
     pub async fn apply(&self, input: Option<Input>, web_blocked: Vec<u32>) {
@@ -313,6 +431,9 @@ impl Firewall {
         if !self.managed {
             return;
         }
+        // sans relais, la table stricte est chargée quand même : mieux vaut un DNS en
+        // panne, et signalé, que des adresses libres
+        let relay = self.update_relay(input.as_ref()).await;
         if input.is_none() && web_blocked.is_empty() {
             let had = self.lock().status.active;
             if had
@@ -335,6 +456,7 @@ impl Firewall {
             s.status.filtered_users.clear();
             s.status.blocked_ipv4 = 0;
             s.status.blocked_ipv6 = 0;
+            s.status.strict = false;
             s.status.last_error = None;
             s.fingerprint = None;
             return;
@@ -355,33 +477,45 @@ impl Firewall {
         {
             return;
         }
+        let gate = self.gate.clone();
         let loaded = tokio::task::spawn_blocking(move || {
             let mut p = match &input {
                 Some(i) => plan(i, uids).map_err(|e| t::lists().colon(e))?,
                 None => Plan::default(),
             };
             p.web_blocked = web_blocked;
-            nft_load(&script(&p))?;
-            Ok::<_, Text>((p.v4.len() as u64, p.v6.len() as u64))
+            gate.reload(|learned| script(&p, learned))?;
+            Ok::<_, Text>((p.v4.len() as u64, p.v6.len() as u64, p.strict))
         })
         .await
         .unwrap_or_else(|e| Err(Text::raw(e.to_string())));
         match loaded {
-            Ok((v4, v6)) => {
+            Ok((v4, v6, strict)) => {
+                let accounts = t::filtered_accounts(users.len());
                 eprintln!(
                     "{}",
-                    t::firewall_loaded(t::filtered_accounts(users.len()), v4, v6)
+                    if strict {
+                        t::firewall_loaded_strict(accounts)
+                    } else {
+                        t::firewall_loaded(accounts, v4, v6)
+                    }
                 );
+                // en liste blanche stricte, ces adresses sont permises
+                let (v4, v6) = if strict { (0, 0) } else { (v4, v6) };
                 let mut s = self.lock();
                 s.status.active = true;
                 s.status.filtered_users = users.into_iter().map(|u| u.name).collect();
                 s.status.blocked_ipv4 = v4;
                 s.status.blocked_ipv6 = v6;
+                s.status.strict = strict;
                 s.status.applied = Some(crate::lists::now());
                 s.status.last_error = None;
                 s.fingerprint = Some(fp);
             }
-            Err(e) => self.fail(e),
+            Err(e) => return self.fail(e),
+        }
+        if let Err(e) = relay {
+            self.fail(e);
         }
     }
 }
@@ -455,7 +589,7 @@ mod tests {
         };
         p.v4.insert(("1.2.3.4".parse().unwrap(), 32));
         p.v4.insert(("10.0.0.0".parse().unwrap(), 8));
-        let s = script(&p);
+        let s = script(&p, &[]);
         assert!(s.starts_with("table inet kidwarden\ndelete table inet kidwarden\n"));
         assert!(s.contains("elements = { 1001, 1002 }"));
         assert!(s.contains("elements = { 1.2.3.4, 10.0.0.0/8 }"));
@@ -463,18 +597,42 @@ mod tests {
         assert!(s.contains("dnat ip6 to [::1]:54"));
         assert!(s.contains("meta skuid @web_blocked oifname != \"lo\" reject"));
         assert!(!s.contains("set web_blocked {\n\t\ttypeof meta skuid\n\t\telements"));
-        let w = script(&Plan {
-            web_blocked: vec![1003],
-            ..Plan::default()
-        });
+        let w = script(
+            &Plan {
+                web_blocked: vec![1003],
+                ..Plan::default()
+            },
+            &[],
+        );
         assert!(w.contains("set web_blocked {\n\t\ttypeof meta skuid\n\t\telements = { 1003 }"));
         // ensemble IPv6 vide : pas de ligne elements
         let v6 = s.split("set blocked_v6").nth(1).unwrap();
         assert!(!v6.split('}').next().unwrap().contains("elements"));
-        let no6 = script(&Plan::default());
+        let no6 = script(&Plan::default(), &[]);
         assert!(!no6.contains("dnat ip6"));
         assert!(no6.contains("meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 reject"));
         assert!(!no6.contains("typeof meta skuid\n\t\telements"));
+    }
+
+    #[test]
+    fn script_strict() {
+        let p = Plan {
+            uids: vec![1001],
+            v4: BTreeSet::from([("192.168.1.0".parse().unwrap(), 24)]),
+            v6_loopback: true,
+            strict: true,
+            ..Plan::default()
+        };
+        let s = script(&p, &[("192.0.2.1".parse().unwrap(), 90)]);
+        assert!(!s.contains("blocked_v"));
+        assert!(s.contains("elements = { 192.168.1.0/24 }"));
+        assert!(s.contains("elements = { 192.0.2.1 timeout 90s }"));
+        assert!(s.contains("dnat ip to 127.0.0.10:55") && s.contains("dnat ip6 to [::1]:55"));
+        // le port 853 reste rejeté même vers une adresse permise, et tout le reste l'est
+        let at = |x: &str| s.find(x).unwrap_or_else(|| panic!("{x}"));
+        assert!(at("dport 853 reject") < at("@allowed_v4 accept"));
+        assert!(at("@learned_v6 accept") < at("\t\treject\n"));
+        assert!(!script(&Plan::default(), &[]).contains("learned"));
     }
 
     #[test]
@@ -509,14 +667,23 @@ mod tests {
         assert_eq!((p.v4.len(), p.v6.len()), (2, 1));
         input.config.filtering.mode = Mode::Whitelist;
         let p = plan(&input, vec![1001]).unwrap();
-        assert!(p.v4.is_empty() && p.v6.is_empty());
+        assert!(p.v4.is_empty() && p.v6.is_empty() && !p.strict);
+        // liste blanche stricte : adresses des catégories permises et de la configuration
+        input.config.filtering.strict_whitelist = true;
+        input.config.filtering.whitelist = vec!["adult".into()];
+        input.config.filtering.allowed_addresses =
+            vec!["192.168.1.20".into(), "2001:db8:1::/48".into()];
+        let p = plan(&input, vec![1001]).unwrap();
+        assert!(p.strict);
+        assert_eq!((p.v4.len(), p.v6.len()), (3, 2));
         let _ = fs::remove_dir_all(&base);
     }
 }
 
 /// Écrit le script des listes de `KIDWARDEN_LISTS` (une génération) dans
 /// `KIDWARDEN_NFT_OUT`, pour le vérifier avec `unshare -rn nft -c -f` :
-/// `cargo test -p kidwardend -- --ignored script_reel`.
+/// `cargo test -p kidwardend -- --ignored script_reel`. Avec `KIDWARDEN_STRICT` :
+/// liste blanche stricte, toutes les catégories permises.
 #[cfg(test)]
 #[test]
 #[ignore]
@@ -524,8 +691,16 @@ fn script_reel() {
     let gen_dir = PathBuf::from(std::env::var("KIDWARDEN_LISTS").expect("KIDWARDEN_LISTS"));
     let index: Index =
         serde_json::from_slice(&fs::read(gen_dir.join("index.json")).unwrap()).unwrap();
+    let mut config = Config::default();
+    if std::env::var_os("KIDWARDEN_STRICT").is_some() {
+        let f = &mut config.filtering;
+        f.mode = Mode::Whitelist;
+        f.strict_whitelist = true;
+        f.allowed_addresses = vec!["192.168.1.0/24".into(), "192.168.1.20".into()];
+        f.whitelist = index.categories.iter().map(|c| c.name.clone()).collect();
+    }
     let input = Input {
-        config: Config::default(),
+        config,
         index,
         gen_dir,
         v6_loopback: true,
@@ -533,7 +708,13 @@ fn script_reel() {
     let p = plan(&input, vec![1001, 1002]).unwrap();
     fs::write(
         std::env::var("KIDWARDEN_NFT_OUT").expect("KIDWARDEN_NFT_OUT"),
-        script(&p),
+        script(
+            &p,
+            &[
+                ("192.0.2.1".parse().unwrap(), 90),
+                ("2001:db8::1".parse().unwrap(), 90),
+            ],
+        ),
     )
     .unwrap();
 }

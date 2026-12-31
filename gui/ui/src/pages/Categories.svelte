@@ -3,6 +3,7 @@
   import { S } from "../lib/store.svelte.ts";
   import type { Category } from "../lib/types.ts";
   import { count } from "../lib/format.ts";
+  import Switch from "../components/Switch.svelte";
   import { m, tx } from "../lib/i18n.ts";
 
   const filtering = $derived(S.config.filtering);
@@ -35,6 +36,12 @@
   <button class={{ active: !white }} onclick={() => (filtering.mode = "blacklist")}>{m.categories.blacklist}</button>
   <button class={{ active: white }} onclick={() => (filtering.mode = "whitelist")}>{m.categories.whitelist}</button>
 </div>
+
+{#if white}
+  <div class="card">
+    <Switch label={m.categories.strict} hint={m.categories.strictHint} bind:checked={S.config.filtering.strict_whitelist} />
+  </div>
+{/if}
 
 <div class="toolbar">
   <input type="search" placeholder={m.categories.search} bind:value={S.catSearch}>

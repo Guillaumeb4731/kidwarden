@@ -41,3 +41,24 @@ export function domains(text: string): Parsed<string[]> {
     ? { error: m.parse.domains(bad) }
     : { value: [...new Set(lines)].sort() };
 }
+
+const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?!$)|$)){4}$/;
+
+/// Une adresse IP, seule ou avec la longueur d'un réseau. IPv6 : forme vérifiée en gros,
+/// le démon fait le reste.
+function isAddress(text: string): boolean {
+  const [addr, len, more] = text.split("/");
+  const v4 = IPV4_RE.test(addr);
+  const v6 = !v4 && /^[0-9a-f:.]{2,45}$/.test(addr) && addr.split(":").length > 2;
+  return (v4 || v6) && more === undefined
+    && (len === undefined || (/^\d{1,3}$/.test(len) && +len >= 1 && +len <= (v4 ? 32 : 128)));
+}
+
+/// Une adresse ou un réseau par ligne ; triés, sans doublon.
+export function addresses(text: string): Parsed<string[]> {
+  const lines = text.split(/\s+/).map((l) => l.toLowerCase()).filter(Boolean);
+  const bad = lines.filter((l) => !isAddress(l));
+  return bad.length
+    ? { error: m.parse.addresses(bad) }
+    : { value: [...new Set(lines)].sort() };
+}

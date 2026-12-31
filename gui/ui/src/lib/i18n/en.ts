@@ -49,6 +49,7 @@ export const en: Messages = {
     unreadable: "Unreadable number",
     ranges: "4 ranges at most, like 08:00-12:00",
     domains: (bad) => `Invalid name${s(bad.length)}: ${bad.join(", ")}`,
+    addresses: (bad) => `Invalid address${bad.length === 1 ? "" : "es"}: ${bad.join(", ")}`,
   },
   on: "On",
   off: "Off",
@@ -88,6 +89,8 @@ export const en: Messages = {
     inactive: "Inactive",
     noRule: "No rule in place.",
     active: "Active",
+    strict: (users) =>
+      `Filtered accounts: ${users}. Only the addresses of allowed sites can be reached.`,
     filtered: (users, v4, v6) =>
       `Filtered accounts: ${users}. ${v4} IPv4 and ${v6} IPv6 addresses rejected.`,
     noAccount: "No filtered account.",
@@ -118,6 +121,8 @@ export const en: Messages = {
     uncheckAll: "Deselect all",
     defaults: "Default selection",
     checked: (n, total) => `${n} of ${total} checked`,
+    strict: "Strict whitelist",
+    strictHint: "also forbids direct access by IP address; some games and applications may stop working",
     emptyWhite: "No category checked: only the “always allowed” domains will be reachable.",
     downloaded: "Category of the downloaded lists.",
     entries: (n, shown) => `${shown} entr${n === 1 ? "y" : "ies"}`,
@@ -130,6 +135,8 @@ export const en: Messages = {
     blockedText: "Blocked even if they are in no category.",
     allowed: "Always allowed",
     allowedText: "Allowed even if they are in a blocked category, or in whitelist mode.",
+    addresses: "Allowed addresses",
+    addressesText: "Devices or networks that can be reached with the strict whitelist, such as the home printer or server. One IP address or network (192.168.1.0/24) per line.",
   },
   search: {
     lead: "Forces the safe mode of search engines, which hides adult results.",

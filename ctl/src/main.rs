@@ -411,6 +411,10 @@ impl Session {
                 };
                 self.modify(|c| c.filtering.mode = mode).await
             }
+            ["strict", v @ ("on" | "off")] => {
+                let on = *v == "on";
+                self.modify(|c| c.filtering.strict_whitelist = on).await
+            }
             ["time-limits", v @ ("on" | "off")] => {
                 let on = *v == "on";
                 self.modify(|c| c.time_limits.enabled = on).await
@@ -550,7 +554,14 @@ fn firewall_summary(f: &kidwarden_core::protocol::FirewallStatus) -> Text {
     match (f.managed, f.active, &f.last_error) {
         (false, ..) => t::not_managed(),
         (_, _, Some(e)) => t::failing(e),
-        (_, true, None) => t::active(&t::filtered_accounts(f.filtered_users.len())),
+        (_, true, None) => {
+            let active = t::active(&t::filtered_accounts(f.filtered_users.len()));
+            if f.strict {
+                Text::join(&[active, t::strict_whitelist()], ", ")
+            } else {
+                active
+            }
+        }
         (_, false, None) => t::inactive(),
     }
 }

@@ -136,6 +136,12 @@ pub struct Filtering {
     pub blocked_domains: Vec<String>,
     /// Domaines toujours permis (et leurs sous-domaines).
     pub allowed_domains: Vec<String>,
+    /// En liste blanche, rejeter aussi toute adresse IP que le résolveur n'a pas
+    /// donnée pour un site permis (accès direct par adresse).
+    pub strict_whitelist: bool,
+    /// Adresses et réseaux joignables en liste blanche stricte (serveur ou imprimante
+    /// de la maison) : « 192.168.1.20 », « 192.168.1.0/24 », « 2001:db8::/32 ».
+    pub allowed_addresses: Vec<String>,
 }
 
 impl Default for Filtering {
@@ -147,6 +153,8 @@ impl Default for Filtering {
             whitelist: Vec::new(),
             blocked_domains: Vec::new(),
             allowed_domains: Vec::new(),
+            strict_whitelist: false,
+            allowed_addresses: Vec::new(),
         }
     }
 }
@@ -347,6 +355,12 @@ impl Config {
             list.sort();
             list.dedup();
         }
+        for a in f.allowed_addresses.iter_mut() {
+            *a = a.trim().to_ascii_lowercase();
+        }
+        f.allowed_addresses.retain(|a| !a.is_empty());
+        f.allowed_addresses.sort();
+        f.allowed_addresses.dedup();
         let servers = &mut self.dns.servers;
         for s in servers.iter_mut() {
             *s = s.trim().to_owned();
@@ -391,6 +405,9 @@ impl Config {
                 }
             }
         }
+        for a in f.allowed_addresses.iter().filter(|a| !is_valid_address(a)) {
+            issue("filtering.allowed_addresses".into(), texts::bad_address(a));
+        }
         let allowed: BTreeSet<_> = f.allowed_domains.iter().collect();
         for d in f.blocked_domains.iter().filter(|d| allowed.contains(d)) {
             issue("filtering".into(), texts::blocked_and_allowed(d));
@@ -430,6 +447,20 @@ impl Config {
         }
         out
     }
+}
+
+/// Une adresse IP, seule ou avec la longueur d'un réseau (« 10.0.0.0/8 »).
+pub fn is_valid_address(s: &str) -> bool {
+    let (addr, len) = match s.split_once('/') {
+        Some((a, l)) => (a, Some(l)),
+        None => (s, None),
+    };
+    let Ok(addr) = addr.parse::<std::net::IpAddr>() else {
+        return false;
+    };
+    let max: u8 = if addr.is_ipv4() { 32 } else { 128 };
+    !addr.is_unspecified()
+        && len.is_none_or(|l| l.parse::<u8>().is_ok_and(|l| (1..=max).contains(&l)))
 }
 
 /// Nom de domaine : étiquettes de lettres, chiffres et tirets, au moins un point.
@@ -479,6 +510,33 @@ pub fn is_valid_username(n: &str) -> bool {
 mod tests {
     use super::*;
     use crate::schedule::{DayLimits, Range};
+
+    #[test]
+    fn adresses_permises() {
+        for ok in ["192.168.1.20", "192.168.1.0/24", "2001:db8::/32", "fe80::1"] {
+            assert!(is_valid_address(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "x",
+            "1.2.3",
+            "1.2.3.4/0",
+            "1.2.3.4/33",
+            "0.0.0.0",
+            "::/0",
+            "::1/129",
+            "1.2.3.4/",
+        ] {
+            assert!(!is_valid_address(bad), "{bad}");
+        }
+        let mut c = Config::default();
+        c.filtering.allowed_addresses = vec![" 2001:DB8::1 ".into(), "".into(), "non".into()];
+        c.normalize();
+        assert_eq!(c.filtering.allowed_addresses, ["2001:db8::1", "non"]);
+        let issues = c.validate(&Context::default());
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].path, "filtering.allowed_addresses");
+    }
 
     #[test]
     fn serveurs_dns() {

@@ -50,6 +50,7 @@ export const fr = {
     unreadable: "Nombre illisible",
     ranges: "4 plages au plus, de la forme 08:00-12:00",
     domains: (bad: string[]) => `Nom${s(bad.length)} invalide${s(bad.length)} : ${bad.join(", ")}`,
+    addresses: (bad: string[]) => `Adresse${s(bad.length)} invalide${s(bad.length)} : ${bad.join(", ")}`,
   },
   on: "Activé",
   off: "Désactivé",
@@ -89,6 +90,8 @@ export const fr = {
     inactive: "Inactif",
     noRule: "Aucune règle en place.",
     active: "Actif",
+    strict: (users: string) =>
+      `Comptes filtrés : ${users}. Seules les adresses des sites permis sont joignables.`,
     filtered: (users: string, v4: string, v6: string) =>
       `Comptes filtrés : ${users}. ${v4} adresses IPv4 et ${v6} IPv6 rejetées.`,
     noAccount: "Aucun compte filtré.",
@@ -119,6 +122,8 @@ export const fr = {
     uncheckAll: "Tout désélectionner",
     defaults: "Sélection par défaut",
     checked: (n: number, total: number) => `${n} sur ${total} cochée${s(n)}`,
+    strict: "Liste blanche stricte",
+    strictHint: "interdit aussi l'accès direct par adresse IP ; certains jeux et applications peuvent ne plus fonctionner",
     emptyWhite: "Aucune catégorie cochée : seuls les domaines « toujours permis » seront accessibles.",
     downloaded: "Catégorie des listes téléchargées.",
     entries: (n: number, shown: string) => `${shown} entrée${s(n)}`,
@@ -131,6 +136,8 @@ export const fr = {
     blockedText: "Bloqués même s'ils ne sont dans aucune catégorie.",
     allowed: "Toujours permis",
     allowedText: "Permis même s'ils sont dans une catégorie bloquée, ou en mode liste blanche.",
+    addresses: "Adresses permises",
+    addressesText: "Appareils ou réseaux joignables en liste blanche stricte, par exemple l'imprimante ou le serveur de la maison. Une adresse IP ou un réseau (192.168.1.0/24) par ligne.",
   },
   search: {
     lead: "Force le mode sécurisé des moteurs de recherche, qui masque les résultats pour adultes.",

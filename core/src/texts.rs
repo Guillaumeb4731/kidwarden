@@ -27,6 +27,12 @@ texts! {
         es: "nombre de dominio no válido «{name}»",
         it: "nome di dominio non valido «{name}»",
     }
+    pub fn bad_address(name: &str) {
+        fr: "adresse ou réseau invalide « {name} »",
+        en: "invalid address or network “{name}”",
+        es: "dirección o red no válida «{name}»",
+        it: "indirizzo o rete non valida «{name}»",
+    }
     pub fn blocked_and_allowed(name: &str) {
         fr: "« {name} » est à la fois bloqué et permis",
         en: "“{name}” is both blocked and allowed",

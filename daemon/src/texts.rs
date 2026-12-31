@@ -321,6 +321,24 @@ texts! {
         es: "cortafuegos: reglas eliminadas",
         it: "firewall: regole rimosse",
     }
+    pub fn firewall_loaded_strict(accounts: Text) {
+        fr: "pare-feu : règles chargées ({accounts}, seules les adresses des sites permis sont joignables)",
+        en: "firewall: rules loaded ({accounts}, only the addresses of allowed sites can be reached)",
+        es: "cortafuegos: reglas cargadas ({accounts}, solo se puede acceder a las direcciones de los sitios permitidos)",
+        it: "firewall: regole caricate ({accounts}, sono raggiungibili solo gli indirizzi dei siti consentiti)",
+    }
+    pub fn dns_relay() {
+        fr: "relais DNS",
+        en: "DNS relay",
+        es: "relé DNS",
+        it: "relay DNS",
+    }
+    pub fn too_many_addresses() {
+        fr: "trop d'adresses ouvertes à la fois",
+        en: "too many addresses open at once",
+        es: "demasiadas direcciones abiertas a la vez",
+        it: "troppi indirizzi aperti contemporaneamente",
+    }
     pub fn firewall_loaded(accounts: Text, v4: u64, v6: u64) {
         fr: "pare-feu : règles chargées ({accounts}, {v4} adresses IPv4 et {v6} IPv6 rejetées)",
         en: "firewall: rules loaded ({accounts}, {v4} IPv4 and {v6} IPv6 addresses rejected)",

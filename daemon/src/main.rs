@@ -10,6 +10,7 @@ mod firewall;
 mod hours;
 mod lists;
 mod polkit;
+mod relay;
 mod safesearch;
 mod server;
 mod setup;
