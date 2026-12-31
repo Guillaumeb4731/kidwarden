@@ -1,0 +1,26 @@
+[Unit]
+Description=KidWarden, règles du pare-feu avant le réseau
+Documentation=https://github.com/Guillaumeb4731/kidwarden
+# Dernières règles enregistrées par kidwardend, qui démarre plus tard et les
+# remplace. Sans elles, les comptes filtrés auraient quelques secondes d'accès libre.
+ConditionPathExists=/var/lib/kidwarden/firewall.nft
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/kidwarden
+# nftables.service vide tout le pare-feu avant de charger ses règles
+After=nftables.service
+Wants=network-pre.target
+Before=network-pre.target kidwardend.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/kidwardend --load-firewall
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+
+# activé et désactivé avec kidwardend.service (Also=)
+[Install]
+WantedBy=sysinit.target

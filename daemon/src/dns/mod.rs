@@ -138,6 +138,8 @@ impl Dns {
     }
 
     pub async fn run(self: Arc<Self>, shared: Arc<Shared>) {
+        let config = shared.store.lock().await.config().clone();
+        shared.hours.restore(&config);
         loop {
             self.apply(&shared).await;
             tokio::select! {
@@ -172,9 +174,14 @@ impl Dns {
     }
 
     /// Résolveur d'abord, puis pare-feu : les requêtes DNS des comptes filtrés ne
-    /// lui sont renvoyées qu'une fois ses règles en place.
+    /// lui sont renvoyées qu'une fois ses règles en place. Sauf si rien ne protège
+    /// encore (démarrage) : mieux vaut un DNS en attente que des comptes non filtrés.
     async fn apply(&self, shared: &Shared) {
         let input = self.apply_dns(shared).await;
+        Self::apply_firewall(shared, input).await;
+    }
+
+    async fn apply_firewall(shared: &Shared, input: Option<crate::firewall::Input>) {
         let uncounted = {
             let store = shared.store.lock().await;
             store.config().time_limits.uncounted_addresses.clone()
@@ -239,6 +246,10 @@ impl Dns {
             let mut s = self.lock();
             s.status.wanted = true;
             s.status.reason = None;
+        }
+
+        if !shared.firewall.active() {
+            Self::apply_firewall(shared, Some(input.clone())).await;
         }
 
         let fp = fingerprint(&config, &index, &gen_dir, net);

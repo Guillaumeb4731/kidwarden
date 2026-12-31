@@ -7,6 +7,8 @@ if [ "$1" = configure ]; then
     if [ -z "$2" ]; then
         systemctl enable --now kidwardend.service || true
     else
+        # réactivé s'il l'est : une ancienne version n'activait pas kidwarden-firewall.service
+        if systemctl is-enabled -q kidwardend.service; then systemctl enable kidwardend.service || true; fi
         systemctl try-restart kidwardend.service || true
     fi
 fi

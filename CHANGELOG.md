@@ -7,6 +7,9 @@ Changes that matter to users. Every version is on the
 
 - The Toulouse filtering lists are now downloaded over HTTPS, with FTP as a fallback.
   Filtering can start on networks that block FTP, and the lists are protected in transit.
+- Filtering is now active before the network comes up. Until now, a filtered account had
+  about five seconds of unfiltered access each time the computer started.
+- Fixed a rare case where a filtered account could get an unfiltered DNS answer.
 - **Administrators are no longer filtered by default.** Check this if your child uses an
   administrator account: KidWarden shows a warning when no account is filtered. An account
   that loses its administrator rights is filtered again.

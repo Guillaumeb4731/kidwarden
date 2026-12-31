@@ -48,6 +48,8 @@ kidwardend --setup || :
 if [ "$1" -eq 1 ]; then
     systemctl enable --now kidwardend.service || :
 else
+    # réactivé s'il l'est : une ancienne version n'activait pas kidwarden-firewall.service
+    if systemctl is-enabled -q kidwardend.service; then systemctl enable kidwardend.service || :; fi
     systemctl try-restart kidwardend.service || :
 fi
 
@@ -69,6 +71,7 @@ fi
 /usr/bin/kidwardenctl
 /usr/lib/systemd/system/kidwardend.service
 /usr/lib/systemd/system/kidwarden-dnscrypt.service
+/usr/lib/systemd/system/kidwarden-firewall.service
 /usr/share/polkit-1/actions/org.kidwarden.policy
 %doc /usr/share/doc/kidwarden/README.md
 %license /usr/share/licenses/kidwarden/LICENSE

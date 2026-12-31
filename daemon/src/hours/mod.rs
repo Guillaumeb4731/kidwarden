@@ -162,6 +162,30 @@ impl Hours {
         self.lock().web_blocked.clone()
     }
 
+    /// Au démarrage, avant le premier passage : comptes dont le temps de navigation du
+    /// jour est déjà épuisé, pour que le premier pare-feu les coupe.
+    pub fn restore(&self, config: &Config) {
+        if !self.managed {
+            return;
+        }
+        let Ok(accounts) = Self::accounts(config) else {
+            return; // signalé par le premier passage
+        };
+        let today = system::local_now().date;
+        let mut st = self.lock();
+        if st.saved.date != today {
+            return;
+        }
+        st.web_blocked = accounts
+            .iter()
+            .filter(|a| {
+                let web = st.saved.used.get(&a.name).map_or(0, |u| u.web);
+                a.day.web_minutes.is_some_and(|max| web >= max)
+            })
+            .map(|a| a.uid)
+            .collect();
+    }
+
     /// Vérification tout de suite (configuration enregistrée).
     pub fn kick(&self) {
         self.kick.notify_one();

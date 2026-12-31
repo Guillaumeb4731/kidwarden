@@ -13,6 +13,7 @@ d=$dest/kidwarden
 install -Dm755 "$bin/kidwardend" "$d/usr/bin/kidwardend"
 install -Dm755 "$bin/kidwardenctl" "$d/usr/bin/kidwardenctl"
 install -Dm644 "$src/dist/kidwardend.service" "$d/usr/lib/systemd/system/kidwardend.service"
+install -Dm644 "$src/dist/kidwarden-firewall.service" "$d/usr/lib/systemd/system/kidwarden-firewall.service"
 install -Dm644 "$src/dist/kidwarden-dnscrypt.service" "$d/usr/lib/systemd/system/kidwarden-dnscrypt.service"
 install -Dm644 "$src/dist/org.kidwarden.policy" "$d/usr/share/polkit-1/actions/org.kidwarden.policy"
 install -Dm644 "$src/README.md" "$d/usr/share/doc/kidwarden/README.md"
