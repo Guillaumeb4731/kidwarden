@@ -160,7 +160,9 @@ quand le filtrage est désactivé.
   jamais filtrés.
 - **Pour ces comptes** :
   - les requêtes DNS (port 53, UDP et TCP, vers n'importe quel serveur) sont
-    renvoyées au résolveur filtrant ;
+    renvoyées au résolveur filtrant ; celles qui ne le sont pas sont rejetées (la
+    redirection ne vaut que pour les nouvelles connexions : une requête partie du même
+    port qu'une requête récente d'un compte non filtré y échapperait) ;
   - DNS-over-TLS et DNS-over-QUIC (port 853) sont rejetés, ce que le shell ne
     faisait pas ;
   - en mode liste noire, les adresses IPv4 et IPv6 des catégories choisies sont
@@ -177,6 +179,12 @@ quand le filtrage est désactivé.
   Les règles ne sont rechargées que si la configuration, les listes ou les comptes
   ont changé. Un nouveau compte est donc filtré dans la minute. Une table supprimée
   à la main est remise.
+- **Démarrage de la machine** : le démon enregistre les règles chargées dans
+  `/var/lib/kidwarden/firewall.nft`, et `kidwarden-firewall.service` les recharge avant
+  le réseau, comme `CTparentalfirewall.service`. Le démon démarre plus tard et les
+  remplace sans attendre le résolveur. Jusqu'à ce que celui-ci réponde, les comptes
+  filtrés n'ont pas de DNS. `systemctl disable kidwardend` désactive les deux services ;
+  si le démon ne démarre pas, les dernières règles restent appliquées.
 - **Liste blanche stricte** (`strict_whitelist`, désactivée par défaut) : la liste
   blanche seule ne filtre que les noms ; un accès direct par adresse IP passe. En mode
   strict, un compte filtré ne joint que :

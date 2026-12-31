@@ -20,6 +20,8 @@ texts! {
   --no-hours           n'applique pas les horaires (tests)
   --no-browsers        ne touche pas aux navigateurs ni au magasin de certificats (tests)
   --remove-browsers    retire les politiques des navigateurs et l'autorité, puis quitte
+  --load-firewall      au démarrage de la machine : charge les dernières règles
+                       enregistrées du pare-feu
   --setup              après installation : retire « resolve » de /etc/nsswitch.conf,
                        puis quitte
   --uninstall          avant suppression (démon arrêté) : remet le système en état, puis quitte
@@ -37,6 +39,7 @@ texts! {
   --no-hours           does not enforce schedules (tests)
   --no-browsers        leaves browsers and the certificate store alone (tests)
   --remove-browsers    removes the browser policies and the authority, then exits
+  --load-firewall      at system startup: loads the last saved firewall rules
   --setup              after installation: removes “resolve” from /etc/nsswitch.conf,
                        then exits
   --uninstall          before removal (daemon stopped): restores the system, then exits
@@ -54,6 +57,8 @@ texts! {
   --no-hours           no aplica los horarios (pruebas)
   --no-browsers        no toca los navegadores ni el almacén de certificados (pruebas)
   --remove-browsers    quita las políticas de los navegadores y la autoridad, y sale
+  --load-firewall      al arrancar el equipo: carga las últimas reglas guardadas
+                       del cortafuegos
   --setup              tras la instalación: quita «resolve» de /etc/nsswitch.conf,
                        y sale
   --uninstall          antes de desinstalar (demonio parado): restaura el sistema, y sale
@@ -71,6 +76,8 @@ texts! {
   --no-hours           non applica gli orari (test)
   --no-browsers        non tocca i browser né l'archivio dei certificati (test)
   --remove-browsers    rimuove le policy dei browser e l'autorità, poi esce
+  --load-firewall      all'avvio del computer: carica le ultime regole salvate
+                       del firewall
   --setup              dopo l'installazione: rimuove «resolve» da /etc/nsswitch.conf,
                        poi esce
   --uninstall          prima della rimozione (demone fermo): ripristina il sistema, poi esce

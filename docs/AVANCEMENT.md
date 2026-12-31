@@ -30,6 +30,9 @@ Détail des essais :
 - **Comptes privilégiés** (Fedora et Ubuntu, mise à jour depuis la rc.4) : anciens réglages
   convertis, administrateurs exemptés, filtrés de nouveau quand ils perdent leurs droits ou
   sur un choix fait dans l'interface ; un administrateur « limité » n'est pas verrouillé.
+- **Démarrage** (Fedora et Ubuntu) : dix essais par seconde sous des comptes filtrés dès
+  l'arrivée du réseau, aucun ne passe ; pareil en liste blanche stricte, sans résolveur et
+  sans démon. Rien n'est chargé quand le filtrage est désactivé.
 - **Horaires** (Fedora, vraie session) : navigation coupée au bout du temps web, compte
   verrouillé et session fermée à la fin de la plage, déverrouillage quand les horaires
   changent.

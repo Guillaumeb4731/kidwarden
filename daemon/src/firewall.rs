@@ -26,15 +26,16 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 pub const TABLE: &str = "inet kidwarden";
 /// Change quand la façon d'écrire les règles change.
-const FORMAT: &str = "kidwarden-nft-3";
+const FORMAT: &str = "kidwarden-nft-4";
 
 /// Ce dont dépendent les règles.
+#[derive(Clone)]
 pub struct Input {
     pub config: Config,
     pub index: Index,
@@ -238,11 +239,11 @@ pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
          \t}\n\
          \tchain filtered {\n\
          \t\t# DNS-over-TLS et DNS-over-QUIC contourneraient le résolveur filtrant\n\
-         \t\tmeta l4proto { tcp, udp } th dport 853 reject\n",
+         \t\tmeta l4proto { tcp, udp } th dport 853 reject\n\
+         \t\t# requête DNS non redirigée : IPv6 sans boucle locale, ou même port qu'une\n\
+         \t\t# requête récente d'un compte non filtré (nat ne voit que les nouvelles connexions)\n\
+         \t\tmeta l4proto { tcp, udp } th dport 53 reject\n",
     );
-    if !p.v6_loopback {
-        s.push_str("\t\tmeta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 reject\n");
-    }
     s.push_str(if p.strict {
         // connexions déjà ouvertes : une adresse peut se refermer pendant un long
         // téléchargement. Boucle locale : résolveur, impression, recherche sécurisée ;
@@ -288,6 +289,28 @@ fn nft_binary() -> Option<PathBuf> {
         .iter()
         .map(PathBuf::from)
         .find(|p| p.is_file())
+}
+
+/// Dernières règles chargées, reprises au démarrage de la machine avant le réseau
+/// (`kidwarden-firewall.service`) : le démon, lui, démarre après.
+pub const SAVED: &str = "/var/lib/kidwarden/firewall.nft";
+
+/// Écriture atomique : une coupure ne doit pas laisser des règles tronquées.
+fn save(path: &Path, script: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("nft.tmp");
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(script.as_bytes())?;
+    f.sync_all()?;
+    fs::rename(&tmp, path)
+}
+
+/// `kidwardend --load-firewall`. Rien d'enregistré : rien à faire.
+pub fn load_saved() -> Result<(), Text> {
+    match fs::read_to_string(SAVED) {
+        Ok(script) => nft_load(&script),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(Text::ctx(SAVED, e)),
+    }
 }
 
 /// Charge un script par `nft -f -`.
@@ -425,6 +448,11 @@ impl Firewall {
         self.lock().status.clone()
     }
 
+    /// Des règles chargées par ce démon sont en place.
+    pub fn active(&self) -> bool {
+        self.lock().status.active
+    }
+
     fn fail(&self, e: Text) {
         eprintln!("{}", e.context(t::firewall()));
         let mut s = self.lock();
@@ -482,6 +510,7 @@ impl Firewall {
         // panne, et signalé, que des adresses libres
         let relay = self.update_relay(input.as_ref()).await;
         if input.is_none() && web_blocked.is_empty() {
+            let _ = fs::remove_file(SAVED);
             let had = self.lock().status.active;
             if had
                 || tokio::task::spawn_blocking(table_exists)
@@ -533,16 +562,19 @@ impl Firewall {
             p.web_blocked = web_blocked;
             p.uncounted = Nets::parse(&uncounted);
             gate.reload(|learned| script(&p, learned))?;
+            // sans les adresses ouvertes de la liste blanche stricte, qui expirent
+            let saved = save(Path::new(SAVED), &script(&p, &[]));
             Ok::<_, Text>((
                 p.blocked.v4.len() as u64,
                 p.blocked.v6.len() as u64,
                 p.strict,
+                saved,
             ))
         })
         .await
         .unwrap_or_else(|e| Err(Text::raw(e.to_string())));
         match loaded {
-            Ok((v4, v6, strict)) => {
+            Ok((v4, v6, strict, saved)) => {
                 let accounts = t::filtered_accounts(users.len());
                 eprintln!(
                     "{}",
@@ -559,8 +591,11 @@ impl Firewall {
                 s.status.blocked_ipv6 = v6;
                 s.status.strict = strict;
                 s.status.applied = Some(crate::lists::now());
-                s.status.last_error = None;
+                s.status.last_error = saved.err().map(|e| Text::ctx(SAVED, e));
                 s.fingerprint = Some(fp);
+                if let Some(e) = &s.status.last_error {
+                    eprintln!("{}", e.context(t::firewall()));
+                }
             }
             Err(e) => return self.fail(e),
         }
@@ -600,6 +635,16 @@ mod tests {
         for bad in ["::1", "::/1", "::", "1::/129"] {
             assert_eq!(parse_v6(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn regles_enregistrees() {
+        let path = std::env::temp_dir().join(format!("kidwarden-{}.nft", std::process::id()));
+        save(&path, "anciennes règles").unwrap();
+        save(&path, "table").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "table");
+        assert!(!path.with_extension("nft.tmp").exists());
+        let _ = fs::remove_file(&path);
     }
 
     #[test]
@@ -648,6 +693,7 @@ mod tests {
         assert!(s.contains("elements = { 1001, 1002 }"));
         assert!(s.contains("elements = { 1.2.3.4, 10.0.0.0/8 }"));
         assert!(s.contains("dnat ip to 127.0.0.10:54"));
+        assert!(s.contains("\t\tmeta l4proto { tcp, udp } th dport 53 reject\n"));
         assert!(s.contains("dnat ip6 to [::1]:54"));
         assert!(s.contains("meta skuid @web_blocked oifname != \"lo\" jump web_over"));
         assert!(!s.contains("set web_blocked {\n\t\ttypeof meta skuid\n\t\telements"));
@@ -664,7 +710,7 @@ mod tests {
         assert!(!v6.split('}').next().unwrap().contains("elements"));
         let no6 = script(&Plan::default(), &[]);
         assert!(!no6.contains("dnat ip6"));
-        assert!(no6.contains("meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 reject"));
+        assert!(no6.contains("meta l4proto { tcp, udp } th dport 53 reject"));
         assert!(!no6.contains("typeof meta skuid\n\t\telements"));
     }
 

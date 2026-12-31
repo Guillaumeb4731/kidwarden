@@ -108,6 +108,7 @@ async fn main() {
     let once: Option<fn() -> Result<(), Text>> = match argv.get(1).map(String::as_str) {
         Some("--setup") if argv.len() == 2 => Some(setup::setup),
         Some("--uninstall") if argv.len() == 2 => Some(setup::uninstall),
+        Some("--load-firewall") if argv.len() == 2 => Some(firewall::load_saved),
         _ => None,
     };
     if let Some(f) = once {

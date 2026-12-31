@@ -93,10 +93,12 @@ conteneur Arch si la machine n'en a pas.
 - appelle `kidwardend --setup`, qui retire `resolve` de la ligne `hosts:` de
   `/etc/nsswitch.conf` (la ligne d'origine est gardée dans
   `/var/lib/kidwarden/setup.json`) ;
-- active et démarre `kidwardend.service` (une mise à jour le redémarre seulement).
+- active `kidwardend.service`, et avec lui `kidwarden-firewall.service`, puis le démarre
+  (une mise à jour le redémarre seulement).
 
 À la désinstallation, il arrête le service et appelle `kidwardend --uninstall`, qui
-déverrouille les comptes verrouillés par les horaires, supprime la table nftables,
+déverrouille les comptes verrouillés par les horaires, supprime la table nftables et ses
+règles enregistrées,
 arrête le résolveur, retire les politiques des navigateurs et l'autorité de
 certification, et remet la ligne `hosts:` d'origine. `/var/lib/kidwarden` est
 supprimé (à la purge pour le deb) ; `/etc/kidwarden` est gardé, sauf purge du deb.
@@ -135,7 +137,8 @@ KidWarden, les deux se disputent l'adresse du résolveur.
 
 ```sh
 sudo install -m755 kidwardend kidwardenctl kidwarden /usr/bin/
-sudo install -m644 dist/kidwardend.service dist/kidwarden-dnscrypt.service /etc/systemd/system/
+sudo install -m644 dist/kidwardend.service dist/kidwarden-dnscrypt.service \
+    dist/kidwarden-firewall.service /etc/systemd/system/
 sudo install -m644 dist/org.kidwarden.policy /usr/share/polkit-1/actions/
 sudo install -m644 dist/kidwarden.desktop /usr/share/applications/
 sudo install -m644 gui/icons/icon.png /usr/share/icons/hicolor/256x256/apps/kidwarden.png

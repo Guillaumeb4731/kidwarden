@@ -7,7 +7,7 @@
 //!   pare-feu renvoie au résolveur filtrant.
 //! - `kidwardend --uninstall` (avant suppression, démon arrêté) : remet
 //!   nsswitch.conf, retire les politiques des navigateurs et l'autorité, la table
-//!   nftables, arrête le résolveur et déverrouille les comptes verrouillés par les
+//!   nftables et ses règles enregistrées, arrête le résolveur et déverrouille les comptes verrouillés par les
 //!   horaires.
 
 use crate::texts as t;
@@ -182,6 +182,7 @@ pub fn uninstall() -> Result<(), Text> {
         }
     }
     let _ = fs::remove_file(crate::hours::DEFAULT_FILE);
+    let _ = fs::remove_file(crate::firewall::SAVED);
     // table absente : rien à faire
     if run("nft", &["list", "table", "inet", "kidwarden"]).is_ok() {
         match run("nft", &["delete", "table", "inet", "kidwarden"]) {

@@ -42,3 +42,4 @@ SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target
+Also=kidwarden-firewall.service
