@@ -87,6 +87,7 @@ p.lead { color: var(--muted); margin: 0 0 1.2rem; }
 
 /* catégories */
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.segmented + .card { margin-top: 1rem; }
 .segmented button { border: 0; background: #fff; padding: .5rem 1rem; font: inherit; cursor: pointer; }
 .segmented button.active { background: var(--accent); color: #fff; }
 .toolbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: 1rem 0; }

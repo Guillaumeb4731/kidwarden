@@ -544,7 +544,7 @@ Fait :
     plage, déverrouillage quand les horaires changent.
   - avertissements des horaires vus dans une session GNOME, sur Fedora 45 et Ubuntu
     26.04 : chacun remplace le précédent, deux de la même minute sont réunis, et un
-    avertissement fermé n'empêche pas le suivant.
+    avertissement fermé n'empêche pas le suivant. Vus aussi sous KDE Plasma (CachyOS).
   - navigateurs vérifiés sur Fedora 45 (Firefox 162, Chromium 159) : politiques
     chargées (`about:policies`, `chrome://policy`), autorité approuvée par les deux
     navigateurs et par OpenSSL, certificat hors de la contrainte de noms refusé,
@@ -560,6 +560,9 @@ Fait :
     accessible, accès direct par adresse refusé (sauf root), adresse refermée quand le
     site est retiré, accès retrouvé après un redémarrage du démon et refus maintenu
     quand il est arrêté.
+  - sur CachyOS (Arch, KDE Plasma, ufw actif) : paquets installés, réglages de la liste
+    blanche stricte dans l'interface, et Firefox en mode strict (Wikipédia avec ses
+    images ; site interdit et accès direct par adresse refusés).
   - paquets vérifiés sur Fedora 45 (rpm) et Ubuntu 26.04 (deb), sur des machines
     neuves : service démarré, `resolve` retiré, listes, résolveur et pare-feu en
     place ; mise à jour, puis désinstallation (et purge) qui remettent
