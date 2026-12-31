@@ -191,7 +191,7 @@ impl Lists {
 
     fn update(&self, now: u64) -> Result<(Outcome, Vec<Text>), Text> {
         self.step(t::step_checking());
-        let md5 = fetch::TOULOUSE.archive_md5()?;
+        let (md5, via) = fetch::TOULOUSE.archive_md5()?;
 
         self.step(t::step_extra());
         let agent = fetch::http_agent();
@@ -236,7 +236,7 @@ impl Lists {
             None => {
                 self.step(t::step_toulouse());
                 let size = fetch::TOULOUSE
-                    .download_archive(&archive, &md5)
+                    .download_archive(&archive, &md5, via)
                     .inspect_err(|_| {
                         let _ = fs::remove_file(&archive);
                     })?;
