@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- The Toulouse filtering lists are downloaded over HTTPS when FTP does not work, so
+  KidWarden can start filtering on networks that block FTP.
+
 ## 0.1.0-rc.4 (2026-12-31)
 
 - Blocked addresses: IP addresses and networks that no account can reach.

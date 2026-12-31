@@ -91,7 +91,8 @@ Il remplace `CTparental -dl`, `CTblgen`, le minuteur `CTparentalaup` et la
 préparation faite par `adapt`.
 
 - **Université Toulouse Capitole** : l'archive `blacklists.tar.gz` est récupérée
-  par FTP, en IPv4 (le serveur n'a pas d'IPv6). Sa somme MD5 est vérifiée avec
+  par FTP, ou en HTTPS si le FTP échoue (certains réseaux le bloquent), en IPv4 dans les
+  deux cas (le serveur n'a pas d'IPv6). Sa somme MD5 est vérifiée avec
   `MD5SUM.LST`, ce que le shell ne faisait pas. L'archive n'est retéléchargée que si
   cette somme change.
 - **Catégories générées** (`ct_doh_dot_doq`, `pgl_yoyo_org`, `tor_nodes`) : les

@@ -469,6 +469,12 @@ texts! {
         es: "{host}: conexión rechazada: {error}",
         it: "{host}: accesso rifiutato: {error}",
     }
+    pub fn ftp_failed(error: &Text) {
+        fr: "échec du FTP, essai en HTTPS : {error}",
+        en: "FTP failed, trying HTTPS: {error}",
+        es: "fallo del FTP, se intenta por HTTPS: {error}",
+        it: "FTP non riuscito, tentativo in HTTPS: {error}",
+    }
     pub fn sum_not_found(path: &str, archive: &str) {
         fr: "{path} : somme de {archive} introuvable",
         en: "{path}: checksum of {archive} not found",

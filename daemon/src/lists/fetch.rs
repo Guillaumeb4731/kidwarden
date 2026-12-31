@@ -1,39 +1,68 @@
-//! Téléchargements : FTP pour l'université de Toulouse, HTTPS pour les sources
-//! complémentaires. Tout est borné en temps et en taille.
+//! Téléchargements : FTP pour l'université de Toulouse, avec repli en HTTPS (réseaux qui
+//! bloquent le FTP) ; HTTPS pour les sources complémentaires. Tout est borné en temps et
+//! en taille.
 
 use crate::texts as t;
 use kidwarden_core::i18n::Text;
 use md5::{Digest, Md5};
 use std::io::{Read, Write};
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::Duration;
-use suppaftp::FtpStream;
 use suppaftp::types::FileType;
+use suppaftp::{FtpError, FtpStream};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// Durée maximum du téléchargement de l'archive en HTTPS.
+const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Plus grande archive acceptée (elle fait environ 26 Mo).
 const MAX_ARCHIVE: u64 = 512 << 20;
 /// Plus grande liste complémentaire acceptée.
 const MAX_LIST: u64 = 64 << 20;
 
-/// Serveur FTP, dossier et fichiers de la liste de Toulouse.
-pub struct Ftp {
+/// Où prendre la liste de Toulouse : serveur et dossier FTP, dossier HTTPS, fichiers.
+pub struct Server {
     pub host: &'static str,
     pub dir: &'static str,
+    pub https: &'static str,
     pub archive: &'static str,
     pub sums: &'static str,
 }
 
-pub const TOULOUSE: Ftp = Ftp {
+pub const TOULOUSE: Server = Server {
     host: "ftp.ut-capitole.fr",
     dir: "/pub/reseau/cache/squidguard_contrib",
+    https: "https://dsi.ut-capitole.fr/blacklists/download",
     archive: "blacklists.tar.gz",
     sums: "MD5SUM.LST",
 };
 
-impl Ftp {
+/// Moyen d'accès au serveur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Via {
+    Ftp,
+    Https,
+}
+
+/// Essaie le FTP puis, s'il échoue, le HTTPS. Si les deux échouent, l'erreur dit pourquoi
+/// pour chacun.
+fn ftp_or_https<T>(
+    ftp: impl FnOnce() -> Result<T, Text>,
+    https: impl FnOnce() -> Result<T, Text>,
+) -> Result<(T, Via), Text> {
+    let ftp_error = match ftp() {
+        Ok(v) => return Ok((v, Via::Ftp)),
+        Err(e) => e,
+    };
+    eprintln!("{}", t::ftp_failed(&ftp_error).context(t::lists()));
+    match https() {
+        Ok(v) => Ok((v, Via::Https)),
+        Err(e) => Err(Text::join(&[ftp_error, e], " ; ")),
+    }
+}
+
+impl Server {
     /// Connexion anonyme, en IPv4 : le serveur n'a pas d'adresse IPv6 et la
     /// recherche AAAA met une quinzaine de secondes à échouer.
     fn connect(&self) -> Result<FtpStream, Text> {
@@ -43,7 +72,15 @@ impl Ftp {
             .find(SocketAddr::is_ipv4)
             .ok_or_else(|| t::no_ipv4(self.host))?;
         let mut ftp = FtpStream::connect_timeout(addr, CONNECT_TIMEOUT)
-            .map_err(|e| Text::ctx(self.host, e))?;
+            .map_err(|e| Text::ctx(self.host, e))?
+            // certains pare-feu ne bloquent que cette seconde connexion, celle des données
+            .passive_stream_builder(|addr| {
+                let data = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT)
+                    .map_err(FtpError::ConnectionError)?;
+                data.set_read_timeout(Some(READ_TIMEOUT))
+                    .map_err(FtpError::ConnectionError)?;
+                Ok(data)
+            });
         let _ = ftp.get_ref().set_read_timeout(Some(READ_TIMEOUT));
         ftp.login("anonymous", "anonymous@")
             .map_err(|e| t::login_refused(self.host, &e.to_string()))?;
@@ -52,8 +89,46 @@ impl Ftp {
         Ok(ftp)
     }
 
-    /// Somme MD5 de l'archive, lue dans MD5SUM.LST.
-    pub fn archive_md5(&self) -> Result<String, Text> {
+    /// Somme MD5 de l'archive, lue dans MD5SUM.LST, et le moyen d'accès qui a marché.
+    pub fn archive_md5(&self) -> Result<(String, Via), Text> {
+        ftp_or_https(|| self.md5_ftp(), || self.md5_https())
+    }
+
+    /// Télécharge l'archive dans `dest` et vérifie sa somme MD5. `via` : le moyen d'accès
+    /// qui a donné la somme ; après un repli, le FTP n'est pas réessayé.
+    pub fn download_archive(&self, dest: &Path, md5: &str, via: Via) -> Result<u64, Text> {
+        match via {
+            Via::Ftp => ftp_or_https(
+                || self.archive_ftp(dest, md5),
+                || self.archive_https(dest, md5),
+            )
+            .map(|(size, _)| size),
+            Via::Https => self.archive_https(dest, md5),
+        }
+    }
+
+    fn md5_https(&self) -> Result<String, Text> {
+        let url = format!("{}/{}", self.https, self.sums);
+        let text = http_get(&archive_agent(), &url)?;
+        parse_md5_list(&text, self.archive).ok_or_else(|| t::sum_not_found(&url, self.archive))
+    }
+
+    fn archive_https(&self, dest: &Path, md5: &str) -> Result<u64, Text> {
+        let url = format!("{}/{}", self.https, self.archive);
+        let mut resp = archive_agent()
+            .get(&url)
+            .call()
+            .map_err(|e| Text::ctx(&url, e))?;
+        // au-delà de la limite de save(), pour que ce soit elle qui donne l'erreur
+        let mut body = resp
+            .body_mut()
+            .with_config()
+            .limit(MAX_ARCHIVE + 1)
+            .reader();
+        save(&mut body, dest, md5, &url)
+    }
+
+    fn md5_ftp(&self) -> Result<String, Text> {
         let mut ftp = self.connect()?;
         let path = format!("{}/{}", self.dir, self.sums);
         let text = ftp
@@ -65,39 +140,44 @@ impl Ftp {
             .ok_or_else(|| t::sum_not_found(&path, self.archive))
     }
 
-    /// Télécharge l'archive dans `dest` et vérifie sa somme MD5.
-    pub fn download_archive(&self, dest: &Path, md5: &str) -> Result<u64, Text> {
+    fn archive_ftp(&self, dest: &Path, md5: &str) -> Result<u64, Text> {
         let mut ftp = self.connect()?;
         let path = format!("{}/{}", self.dir, self.archive);
         let mut stream = ftp.retr_as_stream(&path).map_err(|e| Text::ctx(&path, e))?;
-        let _ = stream.get_ref().set_read_timeout(Some(READ_TIMEOUT));
-        let mut file = std::fs::File::create(dest).map_err(|e| Text::ctx(dest.display(), e))?;
-        let mut hasher = Md5::new();
-        let mut buf = vec![0u8; 64 << 10];
-        let mut total = 0u64;
-        loop {
-            let n = stream.read(&mut buf).map_err(|e| Text::ctx(&path, e))?;
-            if n == 0 {
-                break;
-            }
-            total += n as u64;
-            if total > MAX_ARCHIVE {
-                return Err(t::archive_too_big(&path));
-            }
-            hasher.update(&buf[..n]);
-            file.write_all(&buf[..n])
-                .map_err(|e| Text::ctx(dest.display(), e))?;
-        }
+        let total = save(&mut stream, dest, md5, &path)?;
         ftp.finalize_retr_stream(stream)
             .map_err(|e| Text::ctx(&path, e))?;
         let _ = ftp.quit();
-        file.sync_all().map_err(|e| Text::ctx(dest.display(), e))?;
-        let got = hex(&hasher.finalize());
-        if got != md5 {
-            return Err(t::bad_md5(&path, &got, md5));
-        }
         Ok(total)
     }
+}
+
+/// Écrit l'archive reçue dans `dest` et vérifie sa somme MD5. `from` : sa provenance,
+/// pour les erreurs.
+fn save(stream: &mut impl Read, dest: &Path, md5: &str, from: &str) -> Result<u64, Text> {
+    let mut file = std::fs::File::create(dest).map_err(|e| Text::ctx(dest.display(), e))?;
+    let mut hasher = Md5::new();
+    let mut buf = vec![0u8; 64 << 10];
+    let mut total = 0u64;
+    loop {
+        let n = stream.read(&mut buf).map_err(|e| Text::ctx(from, e))?;
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        if total > MAX_ARCHIVE {
+            return Err(t::archive_too_big(from));
+        }
+        hasher.update(&buf[..n]);
+        file.write_all(&buf[..n])
+            .map_err(|e| Text::ctx(dest.display(), e))?;
+    }
+    file.sync_all().map_err(|e| Text::ctx(dest.display(), e))?;
+    let got = hex(&hasher.finalize());
+    if got != md5 {
+        return Err(t::bad_md5(from, &got, md5));
+    }
+    Ok(total)
 }
 
 /// Ligne « <md5>  <fichier> » de MD5SUM.LST.
@@ -116,17 +196,38 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// Client HTTPS (TLS rustls avec ring, racines de confiance de Mozilla intégrées).
 pub fn http_agent() -> ureq::Agent {
+    install_crypto();
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_global(Some(Duration::from_secs(120)))
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
+}
+
+/// Client du serveur de Toulouse : IPv4 comme pour le FTP, HTTPS exigé même après une
+/// redirection, et le temps de recevoir l'archive avec une connexion lente.
+fn archive_agent() -> ureq::Agent {
+    install_crypto();
+    ureq::Agent::config_builder()
+        .https_only(true)
+        .ip_family(ureq::config::IpFamily::Ipv4Only)
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_per_read(Some(READ_TIMEOUT))
+        .timeout_global(Some(ARCHIVE_TIMEOUT))
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
+}
+
+const USER_AGENT: &str = concat!("kidwarden/", env!("CARGO_PKG_VERSION"));
+
+fn install_crypto() {
     // fournisseur cryptographique de rustls, une fois par processus. ring est
     // « déprécié » faute d'échange de clés post-quantique ; pour télécharger des
     // listes publiques ce n'est pas un enjeu, et il évite de lier aws-lc (C, cmake).
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_global(Some(Duration::from_secs(120)))
-        .user_agent(concat!("kidwarden/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
 }
 
 pub fn http_get(agent: &ureq::Agent, url: &str) -> Result<String, Text> {
@@ -141,6 +242,35 @@ pub fn http_get(agent: &ureq::Agent, url: &str) -> Result<String, Text> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repli_en_https() {
+        let ko = |m: &'static str| move || Err::<u8, _>(Text::raw(m));
+        // le FTP répond : le HTTPS n'est pas essayé
+        assert_eq!(
+            ftp_or_https(|| Ok(1), || panic!("HTTPS essayé")).unwrap(),
+            (1, Via::Ftp)
+        );
+        assert_eq!(
+            ftp_or_https(ko("bloqué"), || Ok(2)).unwrap(),
+            (2, Via::Https)
+        );
+        // les deux échouent : les deux raisons sont données
+        let e = ftp_or_https(ko("bloqué"), ko("éteint"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("bloqué") && e.contains("éteint"), "{e}");
+    }
+
+    #[test]
+    fn archive_enregistree_et_verifiee() {
+        let dest = std::env::temp_dir().join(format!("kidwarden-save-{}", std::process::id()));
+        let sum = hex(&Md5::digest(b"archive"));
+        assert_eq!(save(&mut &b"archive"[..], &dest, &sum, "x").unwrap(), 7);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"archive");
+        assert!(save(&mut &b"abimee"[..], &dest, &sum, "x").is_err());
+        let _ = std::fs::remove_file(&dest);
+    }
 
     #[test]
     fn liste_des_sommes() {
