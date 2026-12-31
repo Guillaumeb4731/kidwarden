@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.5 (2026-12-31)
 
 - The Toulouse filtering lists are now downloaded over HTTPS, with FTP as a fallback.
   Filtering can start on networks that block FTP, and the lists are protected in transit.
