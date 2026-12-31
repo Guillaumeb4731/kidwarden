@@ -1,0 +1,73 @@
+# Vérifications et suite prévue
+
+Ce qui a été essayé en conditions réelles, ce qui ne l'a pas été, et ce qui reste à faire.
+Les nouveautés de chaque version sont dans le [CHANGELOG](../CHANGELOG.md).
+Retour au [README](../README.fr.md).
+
+## Vérifié sur de vraies installations
+
+Ces essais ont eu lieu dans des machines virtuelles, au fil des préversions : ils n'ont pas
+tous été refaits à chaque version. Une case vide veut dire « non vérifié ».
+
+| | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) |
+|---|:---:|:---:|:---:|
+| Installation des paquets | ✓ | ✓ | ✓ |
+| Désinstallation des paquets | ✓ | ✓ | conteneur Arch |
+| Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) |
+| Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | |
+| Temps web : décompte et coupure | ✓ | ✓ | ✓ |
+| Horaires : verrouillage et fermeture de session | ✓ | | |
+| Avertissements à l'écran | ✓ | ✓ | ✓ |
+| Liste blanche stricte | ✓ | ✓ | ✓ |
+| Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ |
+| Traductions | ✓ | ✓ | |
+
+Détail des essais :
+
+- **Autorisation** (Fedora) : administrateur accepté, mauvais mot de passe refusé.
+- **Filtrage** (Fedora) : un compte filtré est redirigé même s'il interroge 8.8.8.8, ses
+  adresses bloquées et le port 853 sont rejetés ; root et les comptes privilégiés passent.
+- **Horaires** (Fedora, vraie session) : navigation coupée au bout du temps web, compte
+  verrouillé et session fermée à la fin de la plage, déverrouillage quand les horaires
+  changent.
+- **Avertissements** : chacun remplace le précédent, deux de la même minute sont réunis,
+  et un avertissement fermé n'empêche pas le suivant.
+- **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
+  de Chromium 159) : politiques chargées, autorité approuvée, retrait propre. Sur Fedora,
+  un certificat hors de la contrainte de noms est refusé et le `policies.json` de
+  l'administrateur est rendu intact.
+- **Recherche sécurisée** : Firefox et Chromium arrivent sur `safe.search.brave.com` et
+  `www.qwantjunior.com` sans alerte de certificat ; root garde les vrais moteurs.
+- **Liste blanche stricte** : site permis accessible, accès direct par adresse refusé
+  (sauf root), adresse refermée quand le site est retiré, accès retrouvé après un
+  redémarrage du démon et refus maintenu quand il est arrêté. Sur CachyOS, Firefox affiche
+  Wikipédia avec ses images.
+- **Adresses** : adresse bloquée refusée à tous les comptes, root compris ; adresse permise
+  joignable malgré sa catégorie ; serveur du réseau local non décompté, et joignable une
+  fois le temps web épuisé.
+- **Paquets** (Fedora et Ubuntu, machines neuves) : service démarré, `resolve` retiré,
+  listes, résolveur et pare-feu en place ; mise à jour, puis désinstallation (et purge) qui
+  remettent `nsswitch.conf` et retirent politiques, autorité et table nftables.
+- **Traductions** : `kidwardenctl` dans les quatre langues et ses replis, journal du démon
+  dans la langue du système, interface en espagnol et en italien.
+
+La CI lance aussi les tests unitaires et les tests d'intégration du démon à chaque
+changement.
+
+## Pas encore vérifié
+
+- Debian, Linux Mint et le bureau Cinnamon ;
+- les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
+- une navigation longue en liste blanche stricte.
+
+## À faire
+
+Fonctions de CTparental encore absentes :
+
+| Fonction | Option de CTparental | Remarque |
+|---|---|---|
+| Export et import des réglages dans l'interface | `-exp`, `-imp` | possible [en ligne de commande](CONFIGURATION.md#sauvegarder-et-restaurer) |
+| Journaux du pare-feu et des sessions sur un an | `-logon` | |
+| Pare-feu complet, tout fermé sauf quelques ports | `IPRULES` | |
+| Synchronisation entre un serveur et des postes | `-srvon`, `-syncon`, `-csync` | |
+| Mot de passe de GRUB | `-grubPon` | dépend du chargeur de démarrage |

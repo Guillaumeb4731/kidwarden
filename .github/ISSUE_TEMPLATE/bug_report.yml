@@ -1,0 +1,36 @@
+name: Bug report / Signaler un bug
+description: Something does not work as expected. / Quelque chose ne marche pas comme prévu.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or French. / Écrivez en français ou en anglais.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens? / Que se passe-t-il ?
+      description: What you did, what you expected and what happened. / Ce que vous avez fait, ce que vous attendiez et ce qui s'est passé.
+    validations:
+      required: true
+  - type: input
+    id: distribution
+    attributes:
+      label: Distribution and desktop / Distribution et bureau
+      placeholder: Fedora 45, GNOME
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `kidwardenctl status` / Résultat de `kidwardenctl status`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Daemon log / Journal du démon
+      description: |
+        `sudo journalctl -u kidwardend -n 50`. Remove account names and anything private first. / Retirez d'abord les noms de comptes et toute information privée.
+      render: text
