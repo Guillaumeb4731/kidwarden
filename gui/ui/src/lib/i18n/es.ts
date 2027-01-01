@@ -11,6 +11,7 @@ export const es: Messages = {
     search: "Búsqueda segura",
     accounts: "Cuentas y horarios",
     updates: "Actualizaciones",
+    backup: "Copia de seguridad",
   },
   /// entre un contexte et son message
   colon: ": ",
@@ -208,5 +209,20 @@ export const es: Messages = {
     auto: "Actualización automática",
     every: "Cada",
     days: "días",
+  },
+  backup: {
+    lead: "Guarde una copia de sus ajustes o cópielos a otro ordenador.",
+    exportTitle: "Exportar los ajustes",
+    export: "Exportar…",
+    exportText: "Guarda todos los ajustes en un archivo: filtrado, dominios, cuentas y horarios. El tiempo ya usado hoy no se incluye.",
+    exportDirty: "Sus cambios pendientes no estarán en el archivo: guárdelos primero.",
+    importTitle: "Importar ajustes",
+    import: "Importar…",
+    importText: "Sustituye todos los ajustes mostrados por los de un archivo. Nada cambia hasta que haga clic en «Guardar».",
+    exported: (file) => `Ajustes exportados: ${file}`,
+    loaded: (file) => `Ajustes cargados: ${file}. Compruébelos en las otras páginas y haga clic en «Guardar».`,
+    same: (file) => `Los ajustes de ${file} ya están en uso.`,
+    noUsers: (names) => `Cuentas ignoradas, no existen en este ordenador: ${names}.`,
+    noCategories: (names) => `Categorías ignoradas, desconocidas aquí: ${names}.`,
   },
 };

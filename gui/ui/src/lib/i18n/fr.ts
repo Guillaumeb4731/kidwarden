@@ -12,6 +12,7 @@ export const fr = {
     search: "Recherche sécurisée",
     accounts: "Comptes et horaires",
     updates: "Mises à jour",
+    backup: "Sauvegarde",
   },
   /// entre un contexte et son message
   colon: " : ",
@@ -209,6 +210,21 @@ export const fr = {
     auto: "Mise à jour automatique",
     every: "Tous les",
     days: "jours",
+  },
+  backup: {
+    lead: "Gardez une copie de vos réglages, ou copiez-les sur un autre ordinateur.",
+    exportTitle: "Exporter les réglages",
+    export: "Exporter…",
+    exportText: "Enregistre tous les réglages dans un fichier : filtrage, domaines, comptes et horaires. Le temps déjà utilisé aujourd'hui n'y est pas.",
+    exportDirty: "Vos modifications en attente ne seront pas dans le fichier : enregistrez-les d'abord.",
+    importTitle: "Importer des réglages",
+    import: "Importer…",
+    importText: "Remplace tous les réglages affichés par ceux d'un fichier. Rien ne change avant que vous cliquiez sur « Enregistrer ».",
+    exported: (file: string) => `Réglages exportés : ${file}`,
+    loaded: (file: string) => `Réglages chargés : ${file}. Vérifiez-les dans les autres pages, puis cliquez sur « Enregistrer ».`,
+    same: (file: string) => `Les réglages de ${file} sont déjà en place.`,
+    noUsers: (names: string) => `Comptes ignorés, absents de cet ordinateur : ${names}.`,
+    noCategories: (names: string) => `Catégories ignorées, inconnues ici : ${names}.`,
   },
 };
 

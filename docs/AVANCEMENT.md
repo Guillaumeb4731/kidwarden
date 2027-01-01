@@ -46,6 +46,8 @@ Détail des essais :
 - **Mon temps restant** (Fedora et Ubuntu, session GNOME d'un enfant) : notification affichée
   depuis l'entrée de menu, remplacée au clic suivant ; l'enfant ne reçoit que son propre temps
   et `kidwardenctl hours` lui demande un mot de passe.
+- **Export et import** (Fedora et Ubuntu) : fichier écrit, relu et enregistré depuis la page
+  « Sauvegarde » ; compte et catégorie inconnus ignorés, mauvais fichier refusé.
 - **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
   de Chromium 159) : politiques chargées, autorité approuvée, retrait propre. Sur Fedora,
   un certificat hors de la contrainte de noms est refusé et le `policies.json` de
@@ -77,11 +79,10 @@ changement.
 
 ## À faire
 
-Fonctions de CTparental encore absentes :
+Fonction de CTparental encore absente :
 
 | Fonction | Option de CTparental | Remarque |
 |---|---|---|
-| Export et import des réglages dans l'interface | `-exp`, `-imp` | possible [en ligne de commande](CONFIGURATION.md#sauvegarder-et-restaurer) |
 | Mot de passe de GRUB | `-grubPon` | plus tard : un message conseillant de protéger le chargeur de démarrage et le BIOS, l'un sans l'autre ne servant à rien |
 
 Volontairement non repris : le pare-feu complet (`IPRULES`), qui sort du contrôle parental,

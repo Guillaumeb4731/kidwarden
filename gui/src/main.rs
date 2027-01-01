@@ -1,8 +1,10 @@
 //! KidWarden : interface graphique d'administration.
 //!
-//! Tourne avec les droits de l'utilisateur qui l'ouvre. Elle ne lit ni n'écrit
-//! rien elle-même : tout passe par le démon kidwardend, qui demande à polkit le
+//! Tourne avec les droits de l'utilisateur qui l'ouvre. Elle ne lit ni n'écrit que
+//! les fichiers d'export choisis par l'utilisateur (files.rs) : le reste passe par le démon kidwardend, qui demande à polkit le
 //! mot de passe d'un administrateur avant d'accepter.
+
+mod files;
 
 use kidwarden_client::{Client, Error};
 use kidwarden_core::i18n::{Lang, Text};
@@ -71,11 +73,17 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| kidwarden_core::DEFAULT_SOCKET.into());
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Daemon {
             socket,
             client: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![lang, request])
+        .invoke_handler(tauri::generate_handler![
+            lang,
+            request,
+            files::export_config,
+            files::import_config
+        ])
         .setup(|app| {
             use tauri::Manager;
             for w in app.webview_windows().values() {

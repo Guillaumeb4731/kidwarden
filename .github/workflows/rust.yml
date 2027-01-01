@@ -49,6 +49,7 @@ jobs:
         working-directory: gui/ui
         run: npm ci && npm run build
       - run: cargo clippy --locked -p kidwarden-gui --all-targets -- -D warnings
+      - run: cargo test --locked -p kidwarden-gui
       - run: cargo build --locked --release -p kidwarden-gui
       - uses: actions/upload-artifact@v7
         with:

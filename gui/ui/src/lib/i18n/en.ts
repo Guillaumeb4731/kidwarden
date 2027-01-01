@@ -11,6 +11,7 @@ export const en: Messages = {
     search: "Safe search",
     accounts: "Accounts and schedules",
     updates: "Updates",
+    backup: "Backup",
   },
   /// entre un contexte et son message
   colon: ": ",
@@ -208,5 +209,20 @@ export const en: Messages = {
     auto: "Automatic update",
     every: "Every",
     days: "days",
+  },
+  backup: {
+    lead: "Keep a copy of your settings, or copy them to another computer.",
+    exportTitle: "Export settings",
+    export: "Export…",
+    exportText: "Saves all settings to a file: filtering, domains, accounts and schedules. Time already used today is not included.",
+    exportDirty: "Your pending changes will not be in the file: save them first.",
+    importTitle: "Import settings",
+    import: "Import…",
+    importText: "Replaces all the settings shown with those of a file. Nothing changes until you click “Save”.",
+    exported: (file) => `Settings exported: ${file}`,
+    loaded: (file) => `Settings loaded: ${file}. Check them on the other pages, then click “Save”.`,
+    same: (file) => `The settings of ${file} are already in place.`,
+    noUsers: (names) => `Accounts ignored, not on this computer: ${names}.`,
+    noCategories: (names) => `Categories ignored, unknown here: ${names}.`,
   },
 };
