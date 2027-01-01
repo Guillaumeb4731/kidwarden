@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.10 (2027-01-01)
 
 - New “Backup” page: export the settings to a file, and import them, for example on another
   computer. The file is the same as with `kidwardenctl config show` and `config apply`.
