@@ -53,20 +53,19 @@ const UNREACHED: &[(&str, &str)] = &[
         "Firefox (Flatpak)",
     ),
     (
-        "var/lib/flatpak/app/org.chromium.Chromium",
-        "Chromium (Flatpak)",
-    ),
-    (
         "var/lib/flatpak/app/io.gitlab.librewolf-community",
         "LibreWolf (Flatpak)",
     ),
     ("var/lib/flatpak/app/com.opera.Opera", "Opera (Flatpak)"),
     (
+        "var/lib/flatpak/app/com.vivaldi.Vivaldi",
+        "Vivaldi (Flatpak)",
+    ),
+    ("var/lib/flatpak/app/app.zen_browser.zen", "Zen (Flatpak)"),
+    (
         "var/lib/flatpak/app/org.torproject.torbrowser-launcher",
         "Tor Browser (Flatpak)",
     ),
-    ("usr/share/librewolf", "LibreWolf"),
-    ("usr/lib/librewolf", "LibreWolf"),
     ("opt/vivaldi", "Vivaldi"),
     ("usr/lib/x86_64-linux-gnu/opera", "Opera"),
     ("usr/lib64/opera", "Opera"),
@@ -217,7 +216,7 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
     let targets = if wanted.is_empty() {
         Vec::new()
     } else {
-        firefox::targets(root)
+        firefox::targets(root, &a.created_dirs)
     };
     let mut old = std::mem::take(&mut a.firefox);
     for t in &targets {
@@ -237,7 +236,8 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
         }
     }
     for st in old {
-        if let Err(e) = firefox::remove(&st, None) {
+        let distribution = firefox::distribution_of(root, &st.path);
+        if let Err(e) = firefox::remove(&st, distribution.as_deref()) {
             errors.push(Text::ctx(shown(root, &st.path), e));
             a.firefox.push(st);
         }
@@ -255,7 +255,7 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
     }
     let mut written = Vec::new();
     if let Some(text) = &text {
-        for d in chromium::targets(root) {
+        for d in chromium::targets(root, &a.created_dirs) {
             let file = d.join(chromium::FILE);
             if fs::read(&file).ok().as_deref() == Some(text.as_slice()) {
                 written.push(file);
@@ -332,6 +332,43 @@ mod tests {
     }
 
     #[test]
+    fn derives_de_firefox() {
+        let root = tmp("derives");
+        let dir = root.join("var/lib/kidwarden/browsers");
+        fs::create_dir_all(root.join("etc")).unwrap();
+        // dossier de l'intégration de KDE, sans LibreWolf
+        fs::create_dir_all(root.join("usr/lib/librewolf/native-messaging-hosts")).unwrap();
+        fs::create_dir_all(root.join("opt/zen-browser-bin")).unwrap();
+        let config = Config::default();
+        let s = sync(&dir, &root, Some(&config), 1_800_000_000);
+        assert_eq!(s.policies, ["/etc/zen/policies/policies.json"]);
+        assert!(s.warnings.is_empty(), "{:?}", s.warnings);
+
+        // LibreWolf installé : ses propres politiques sont gardées ; Zen retiré
+        let lw = root.join("usr/lib/librewolf");
+        fs::write(lw.join("librewolf"), "").unwrap();
+        fs::create_dir_all(lw.join("distribution")).unwrap();
+        fs::write(
+            lw.join("distribution/policies.json"),
+            r#"{"policies":{"DisableTelemetry":true}}"#,
+        )
+        .unwrap();
+        fs::remove_dir_all(root.join("opt/zen-browser-bin")).unwrap();
+        let s = sync(&dir, &root, Some(&config), 1_800_000_100);
+        assert_eq!(s.policies, ["/etc/librewolf/policies/policies.json"]);
+        assert!(!root.join("etc/zen").exists());
+        let p = read(&root.join("etc/librewolf/policies/policies.json"));
+        assert_eq!(p["policies"]["DisableTelemetry"], json!(true));
+        assert_eq!(p["policies"]["DNSOverHTTPS"]["Locked"], json!(true));
+
+        // le fichier de la distribution a changé depuis : la copie est retirée quand même
+        fs::write(lw.join("distribution/policies.json"), "{}").unwrap();
+        sync(&dir, &root, None, 1_800_000_200);
+        assert!(!root.join("etc/librewolf").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn pose_puis_retrait() {
         let root = tmp("systeme");
         let dir = root.join("var/lib/kidwarden/browsers");
@@ -394,9 +431,9 @@ mod tests {
         // Chrome désinstallé : son fichier est retiré, avec les dossiers créés
         fs::remove_dir_all(root.join("opt/google/chrome")).unwrap();
         fs::remove_dir_all(root.join("var/lib/flatpak/app/com.google.Chrome")).unwrap();
-        fs::remove_dir_all(root.join("etc/opt/chrome")).ok();
         let s4 = sync(&dir, &root, Some(&config), 1_800_000_300);
         assert_eq!(s4.policies.len(), 2);
+        assert!(!root.join("etc/opt/chrome").exists());
 
         // filtrage désactivé : tout est retiré, /etc/opt (préexistant) reste
         let s5 = sync(&dir, &root, None, 1_800_000_400);

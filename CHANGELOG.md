@@ -5,8 +5,13 @@ Changes that matter to users. Every version is on the
 
 ## Unreleased
 
-- Browser policies now also apply to the Flatpak versions of Chrome, Brave and Edge, which
-  were wrongly reported as out of reach.
+- Browser policies now also apply to the Flatpak versions of Chrome, Chromium, Brave and
+  Edge, which were reported as out of reach.
+- They also apply to LibreWolf and Zen installed from a package.
+- The Flatpak versions of Zen and Vivaldi are now reported as out of reach.
+- Fixed: under KDE, LibreWolf could be reported although it was not installed.
+- Fixed: the policy file of an uninstalled browser was not removed. Neither was the copy of
+  the distribution's own Firefox policies when KidWarden was removed.
 
 ## 0.1.0-rc.13 (2027-01-01)
 

@@ -76,8 +76,8 @@ kidwardenctl status
 
 ## Known limits
 
-- LibreWolf, Vivaldi, Opera and Flatpak browsers other than Chrome, Brave and Edge do not
-  read the browser policies. KidWarden reports those it knows about. The firewall still
+- Opera, Vivaldi and the Flatpak versions of Firefox, LibreWolf and Zen do not read the
+  browser policies. KidWarden reports those it knows about. The firewall still
   redirects their ordinary DNS requests and, in blocklist mode, blocks known
   DNS-over-HTTPS servers.
 - Outside strict allowlist mode, a site can still be reached directly by IP address

@@ -66,8 +66,9 @@ Détail des essais :
   de Chromium 159) : politiques chargées, autorité approuvée, retrait propre. Sur Fedora,
   un certificat hors de la contrainte de noms est refusé et le `policies.json` de
   l'administrateur est rendu intact.
-  Sur CachyOS, les Flatpak de Chrome 159, Brave 1.101 et Edge 159 montrent les quatre
-  politiques dans `chrome://policy` ; celui de Chromium n'en lit aucune.
+  Sur CachyOS, les Flatpak de Chrome 159, Chromium 159, Brave 1.101 et Edge 159 montrent
+  les quatre politiques dans `chrome://policy` ; LibreWolf 162 et Zen 1.28, en paquet,
+  chargent celles de Firefox. Le Flatpak de Vivaldi n'en lit aucune.
 - **Recherche sécurisée** : Firefox et Chromium arrivent sur `safe.search.brave.com` et
   `www.qwantjunior.com` sans alerte de certificat ; root garde les vrais moteurs.
 - **Liste blanche stricte** : site permis accessible, accès direct par adresse refusé
