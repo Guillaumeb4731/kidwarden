@@ -98,8 +98,10 @@ préparation faite par `adapt`.
 - **Catégories générées** (`ct_doh_dot_doq`, `pgl_yoyo_org`, `tor_nodes`) : les
   sources publiques sont lues en HTTPS. Si une source ne répond pas, ou renvoie une
   liste anormalement courte, sa dernière version valable est reprise.
-- **Catégories livrées avec KidWarden** : `adultsearchengine`, `ctparental` et
-  `wctparental` sont intégrées au binaire.
+- **Catégories livrées avec KidWarden** : `adultsearchengine`, `kidwarden_pub` et
+  `kidwarden_systeme` sont intégrées au binaire. Jusqu'à la 0.1.0-rc.6, les deux
+  dernières s'appelaient `ctparental` et `wctparental` : le démon convertit la
+  configuration et les listes déjà téléchargées.
 - **Tri des lignes** : chaque ligne devient un nom de domaine (`domains`), une
   adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide,
   sous-domaines blogspot).
