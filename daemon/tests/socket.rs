@@ -269,7 +269,7 @@ async fn fichiers_du_resolveur() {
             panic!("{} : attendu {want:?}", blocked.display());
         }
     };
-    wait("x.com\ny.com\n").await;
+    wait("x.com\ny.com\n*.blogspot.*\n").await;
     // dnscrypt-proxy.toml est écrit en dernier, après les listes
     let toml_path = d.dir.join("dns/dnscrypt-proxy.toml");
     for _ in 0..200 {
@@ -287,7 +287,7 @@ async fn fichiers_du_resolveur() {
     };
     assert!(st.dns.wanted);
     // 29 catégories par défaut, une seule téléchargée ici
-    assert_eq!(st.dns.blocked, 2);
+    assert_eq!(st.dns.blocked, 3);
     assert_eq!(st.dns.missing.len(), 28);
 
     let Response::Config {
@@ -305,7 +305,7 @@ async fn fichiers_du_resolveur() {
             .unwrap(),
         Response::Saved { .. }
     ));
-    wait("x.com\ny.com\nperso.fr\n").await;
+    wait("x.com\ny.com\nperso.fr\n*.blogspot.*\n").await;
 }
 
 /// Une catégorie disparue des listes ne bloque pas l'enregistrement des autres réglages.

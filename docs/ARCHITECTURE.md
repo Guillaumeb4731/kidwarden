@@ -104,7 +104,9 @@ préparation faite par `adapt`.
   configuration et les listes déjà téléchargées.
 - **Tri des lignes** : chaque ligne devient un nom de domaine (`domains`), une
   adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide,
-  sous-domaines blogspot).
+  sous-domaines blogspot). Les listes nomment plus de trois millions de ces blogs : ils
+  sont remplacés par une seule règle, `*.blogspot.*`, ajoutée avec la catégorie `adult`.
+  Un blog placé dans `allowed_domains` reste accessible.
 - **Mise en service** : une génération est construite à côté de l'ancienne, puis le
   lien `current` bascule d'un coup. Une coupure ne laisse jamais de listes à moitié
   écrites.

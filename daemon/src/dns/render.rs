@@ -34,6 +34,12 @@ const BLOCKED_FILE: &str = "blocked-names.txt";
 const ALLOWED_FILE: &str = "allowed-names.txt";
 const CLOAKING_FILE: &str = "cloaking-rules.txt";
 
+/// Blogs Blogspot, de tous les pays. Les listes en nomment des millions, écartés au tri :
+/// une seule règle les bloque tous avec la catégorie `ADULT`. Un blog reste permis s'il est
+/// dans `allowed_domains`.
+const BLOGSPOT: &str = "*.blogspot.*";
+const ADULT: &str = "adult";
+
 /// Ce qui, du réseau, change la configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Net {
@@ -267,6 +273,10 @@ pub fn write_all(
                     &f.blocked_domains,
                     &mut w.missing,
                 )?;
+                if f.blacklist.iter().any(|c| c == ADULT) {
+                    writeln!(o, "{BLOGSPOT}")?;
+                    w.blocked += 1;
+                }
                 Ok(())
             })?;
             replace(dir, ALLOWED_FILE, |o| {
@@ -414,18 +424,26 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
         config.filtering.blocked_domains = vec!["perso.fr".into()];
         config.filtering.allowed_domains = vec!["ok.fr".into()];
         let w = write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
-        assert_eq!(w.blocked, 3);
+        assert_eq!(w.blocked, 4);
         assert_eq!(w.allowed, 1);
         assert_eq!(w.missing, ["absente"]);
         assert_eq!(
             fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(),
-            "a.com\nb.com\nperso.fr\n"
+            "a.com\nb.com\nperso.fr\n*.blogspot.*\n"
         );
         assert_eq!(
             fs::read_to_string(out.join(ALLOWED_FILE)).unwrap(),
             "ok.fr\n"
         );
         assert!(out.join(CONFIG_FILE).is_file() && out.join(CLOAKING_FILE).is_file());
+
+        // sans la catégorie adult, blogspot reste permis
+        config.filtering.blacklist = vec!["chat".into()];
+        write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
+        assert_eq!(
+            fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(),
+            "c.com\nperso.fr\n"
+        );
 
         config.filtering.mode = Mode::Whitelist;
         config.filtering.whitelist = vec!["chat".into()];

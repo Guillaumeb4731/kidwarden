@@ -54,10 +54,10 @@ pub const CATALOG: &[Known] = &[
     k(
         "adult",
         false,
-        "Sites pour adultes, de l'érotisme à la pornographie dure.",
-        "Adult sites, from erotica to hard pornography.",
-        "Sitios para adultos, del erotismo a la pornografía dura.",
-        "Siti per adulti, dall'erotismo alla pornografia estrema.",
+        "Sites pour adultes, de l'érotisme à la pornographie dure. Bloque aussi tous les blogs Blogspot, sauf ceux ajoutés aux domaines toujours permis.",
+        "Adult sites, from erotica to hard pornography. Also blocks every Blogspot blog, except those added to the always allowed domains.",
+        "Sitios para adultos, del erotismo a la pornografía dura. Bloquea también todos los blogs de Blogspot, salvo los añadidos a los dominios siempre permitidos.",
+        "Siti per adulti, dall'erotismo alla pornografia estrema. Blocca anche tutti i blog Blogspot, tranne quelli aggiunti ai domini sempre consentiti.",
     ),
     k(
         "agressif",
