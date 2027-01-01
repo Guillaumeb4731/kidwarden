@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.9 (2027-01-01)
 
 - “My time left” in the applications menu (or `kidwardenctl time-left`) tells children how
   much computer and browsing time they have left, without a password.
