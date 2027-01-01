@@ -6,6 +6,7 @@
 //! session (connexion ssh par exemple), un agent texte `pkttyagent` est lancé.
 
 mod texts;
+mod time_left;
 
 use kidwarden_client::Client;
 use kidwarden_core::config::{Config, Context, Mode};
@@ -66,11 +67,35 @@ async fn run() -> Res<()> {
             Ok(())
         }
         ["config", "check", file] if !socket.exists() => check_local(file),
+        ["time-left"] => {
+            for line in own_time(&socket).await? {
+                println!("{line}");
+            }
+            Ok(())
+        }
+        // lancée depuis le menu, sans terminal : une erreur s'affiche au même endroit
+        ["time-left", "--notify"] => {
+            let lines = own_time(&socket)
+                .await
+                .unwrap_or_else(|e| vec![t::time_unavailable(), e]);
+            time_left::notify(&lines).await
+        }
         _ => {
             let mut s = Session::open(&socket).await?;
             s.command(&words).await
         }
     }
+}
+
+/// Temps restant du compte qui lance la commande.
+async fn own_time(socket: &PathBuf) -> Res<Vec<Text>> {
+    let mut s = Session::open(socket).await?;
+    let Response::Status(status) = s.call(Request::Status).await? else {
+        return Err(t::unexpected_answer());
+    };
+    // SAFETY: appel système sans argument, qui ne peut pas échouer.
+    let uid = unsafe { libc::getuid() };
+    Ok(time_left::message(&status, uid, time_left::now()))
 }
 
 /// Vérification sans démon : syntaxe et catégories, pas l'existence des comptes.
@@ -240,6 +265,10 @@ impl Session {
             }
             ["lists", "update"] => self.update_lists().await,
             ["hours"] => {
+                // sans autorisation, le démon ne donne que le compte qui demande
+                if !self.authorized {
+                    self.authenticate().await?;
+                }
                 let Response::Status(s) = self.call(Request::Status).await? else {
                     return Err(t::unexpected_answer());
                 };

@@ -1843,6 +1843,7 @@ dependencies = [
  "kidwarden-client",
  "kidwarden-core",
  "libc",
+ "serde_json",
  "tokio",
 ]
 

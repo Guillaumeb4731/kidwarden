@@ -141,7 +141,8 @@ missing day has no limit.
 | `time-limits on\|off` | turns time limits on or suspends them |
 | `lists`, `lists update` | list status, immediate update |
 | `dns`, `firewall`, `browsers`, `safesearch` | status of each part |
-| `hours` | time used today by each limited account |
+| `hours` | time used today by each limited account (administrator password) |
+| `time-left` | time left for the account running it, without a password; `--notify` shows it as a notification, like “My time left” in the applications menu |
 
 Reading or changing the configuration requires an administrator password. In a terminal
 without a polkit agent (an ssh session for example), `kidwardenctl` starts the

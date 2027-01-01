@@ -321,6 +321,7 @@ impl Hours {
                 }
                 users.push(UserTime {
                     name: a.name.clone(),
+                    uid: a.uid,
                     session,
                     allowed: d.allowed,
                     minutes: used.minutes,

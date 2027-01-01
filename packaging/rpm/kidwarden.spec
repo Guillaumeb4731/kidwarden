@@ -73,6 +73,9 @@ fi
 /usr/lib/systemd/system/kidwarden-dnscrypt.service
 /usr/lib/systemd/system/kidwarden-firewall.service
 /usr/share/polkit-1/actions/org.kidwarden.policy
+/usr/share/applications/kidwarden-time-left.desktop
+/usr/share/icons/hicolor/scalable/apps/kidwarden-time-left.svg
+/usr/share/icons/hicolor/256x256/apps/kidwarden-time-left.png
 %doc /usr/share/doc/kidwarden/README.md
 %license /usr/share/licenses/kidwarden/LICENSE
 

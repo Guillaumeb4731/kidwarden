@@ -28,7 +28,8 @@ pub enum Request {
     Hello,
     /// Demande l'autorisation polkit pour cette connexion.
     Authenticate,
-    /// État du démon et du filtrage.
+    /// État du démon et du filtrage. Sans autorisation, les horaires sont limités au
+    /// compte qui demande.
     Status,
     /// Catégories connues, avec leur description.
     Catalog,
@@ -172,7 +173,8 @@ pub struct BrowsersStatus {
 pub struct HoursStatus {
     /// Horaires activés et appliqués par le démon.
     pub enabled: bool,
-    /// Comptes qui ont des horaires (`time_limits = true`), hors administrateurs.
+    /// Comptes qui ont des horaires (`time_limits = true`), hors administrateurs. Une
+    /// connexion non autorisée n'y voit que son propre compte.
     pub users: Vec<UserTime>,
     pub last_error: Option<Text>,
 }
@@ -180,6 +182,8 @@ pub struct HoursStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserTime {
     pub name: String,
+    #[serde(default)]
+    pub uid: u32,
     /// Une session est ouverte.
     pub session: bool,
     /// Le compte peut être utilisé en ce moment.

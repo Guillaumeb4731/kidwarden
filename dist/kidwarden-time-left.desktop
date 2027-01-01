@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=My time left
+Name[fr]=Mon temps restant
+Name[es]=Mi tiempo restante
+Name[it]=Il mio tempo rimasto
+Comment=Show how much computer and browsing time is left today
+Comment[fr]=Afficher le temps d'ordinateur et de navigation qu'il reste aujourd'hui
+Comment[es]=Mostrar el tiempo de ordenador y de navegación que queda hoy
+Comment[it]=Mostrare il tempo di computer e di navigazione rimasto oggi
+Exec=kidwardenctl time-left --notify
+Icon=kidwarden-time-left
+Terminal=false
+Categories=Utility;
+Keywords=time;limit;screen;KidWarden;
+Keywords[fr]=temps;limite;écran;horaires;KidWarden;
+Keywords[es]=tiempo;límite;pantalla;horarios;KidWarden;
+Keywords[it]=tempo;limite;schermo;orari;KidWarden;

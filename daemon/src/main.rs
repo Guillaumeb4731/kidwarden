@@ -96,8 +96,10 @@ fn parse_args() -> Result<Args, Text> {
 async fn main() {
     // relancé par le démon sous l'identité d'un compte, pour son bureau
     let argv: Vec<String> = std::env::args().collect();
-    if argv.len() == 5 && argv[1] == "--notify" {
-        match hours::notify_child(&argv[2], &argv[3], &argv[4]).await {
+    if matches!(argv.len(), 5 | 6) && argv[1] == "--notify" {
+        // « normal » : demandée par le compte (kidwardenctl time-left --notify)
+        let urgent = argv.get(5).is_none_or(|u| u != "normal");
+        match hours::notify_child(&argv[2], &argv[3], &argv[4], urgent).await {
             Ok(id) => println!("{id}"),
             Err(e) => {
                 eprintln!("kidwardend --notify : {e}");

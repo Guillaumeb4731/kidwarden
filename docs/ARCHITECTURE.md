@@ -337,4 +337,8 @@ activé, aux comptes qui ont `time_limits = true`, sauf aux administrateurs. Cha
 - **Administrateurs** : un compte des groupes `wheel`, `sudo` ou `admin` n'est ni
   décompté, ni averti, ni verrouillé, pour ne pas perdre l'accès à la machine.
 
-`kidwardenctl hours` et la page Comptes et horaires montrent l'utilisation du jour.
+`kidwardenctl hours` et la page Comptes et horaires montrent l'utilisation du jour de tous
+les comptes, à un administrateur. À une connexion non autorisée, le démon ne donne que les
+horaires du compte qui demande : c'est ce qu'affiche `kidwardenctl time-left`, et l'entrée
+de menu « Mon temps restant » (`dist/kidwarden-time-left.desktop`) qui le montre en
+notification. Elle remplace `CTparentalnotify 1`.
