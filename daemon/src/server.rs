@@ -220,15 +220,21 @@ async fn authenticate(conn: &mut Conn) -> Response {
     }
 }
 
-/// Met en forme puis vérifie une configuration reçue. Les comptes déjà présents
-/// dans la configuration en cours restent acceptés même s'ils ont été supprimés
-/// de la machine, pour ne pas bloquer l'enregistrement.
+/// Met en forme puis vérifie une configuration reçue. Les comptes et les catégories
+/// déjà présents dans la configuration en cours restent acceptés même s'ils ont
+/// disparu de la machine ou des listes, pour ne pas bloquer l'enregistrement.
 #[allow(clippy::result_large_err)] // rendue telle quelle au client
 fn check(config: &mut Config, current: &Config, lists: &Lists) -> Result<(), Response> {
     config.normalize();
     let mut ctx = Context::from_catalog();
     for c in lists.index().map(|i| i.categories).unwrap_or_default() {
         ctx.add_category(&c.name, c.blacklist, c.whitelist);
+    }
+    for c in &current.filtering.blacklist {
+        ctx.add_category(c, true, false);
+    }
+    for c in &current.filtering.whitelist {
+        ctx.add_category(c, false, true);
     }
     let mut known: BTreeSet<String> = current.users.keys().cloned().collect();
     known.extend(

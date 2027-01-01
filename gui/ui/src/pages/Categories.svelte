@@ -6,21 +6,35 @@
   import Switch from "../components/Switch.svelte";
   import { m, tx } from "../lib/i18n.ts";
 
+  const names = (list: Category[]) => list.map((c) => c.name);
+  const missing = (name: string): Category => ({
+    name, description: { fr: "", en: "", es: "", it: "" },
+    blacklist: !white, whitelist: white, default_selected: false, available: false, entries: 0,
+  });
+
   const filtering = $derived(S.config.filtering);
   const white = $derived(filtering.mode === "whitelist");
   const key = $derived(white ? "whitelist" : "blacklist"); // même nom dans la configuration et le catalogue
   const selected = $derived(new Set(filtering[key]));
 
-  // Une fois les listes téléchargées, une catégorie qui n'y est pas ne s'affiche que cochée
-  // (ou cochée au dernier enregistrement, pour pouvoir revenir sur un décochage).
-  const cats = $derived(S.catalog.filter((c) => c[key] && (
-    S.status.lists.built === null || c.available || selected.has(c.name) || S.saved.filtering[key].includes(c.name))));
+  // Cochée, ou cochée au dernier enregistrement : pour pouvoir revenir sur un décochage.
+  const chosen = $derived(new Set([...filtering[key], ...S.saved.filtering[key]]));
+
+  // Une fois les listes téléchargées, une catégorie qui n'y est pas ne s'affiche que choisie ;
+  // même inconnue du catalogue (disparue des listes), sinon on ne pourrait pas la décocher.
+  const cats = $derived.by(() => {
+    const known = new Set(names(S.catalog));
+    const gone = [...chosen].filter((n) => !known.has(n)).map(missing);
+    return [
+      ...S.catalog.filter((c) => c[key] && (S.status.lists.built === null || c.available || chosen.has(c.name))),
+      ...gone,
+    ].sort((a, b) => (a.name < b.name ? -1 : 1));
+  });
 
   const query = $derived(S.catSearch.trim().toLowerCase());
   const shown = $derived(cats.filter((c) =>
     c.name.includes(query) || tx(c.description).toLowerCase().includes(query)));
 
-  const names = (list: Category[]) => list.map((c) => c.name);
   const select = (list: string[]) => (filtering[key] = [...new Set(list)].sort());
 
   const checkShown = () => select([...selected, ...names(shown)]);
@@ -63,7 +77,7 @@
       <input type="checkbox" bind:checked={() => selected.has(c.name), () => toggle(c.name)}>
       <div>
         <b>{c.name}</b>
-        <span>{tx(c.description) || m.categories.downloaded}</span>
+        <span>{tx(c.description) || (c.available ? m.categories.downloaded : "")}</span>
         <em class={["count", !c.available && "missing"]}>
           {c.available ? m.categories.entries(c.entries, count(c.entries)) : m.categories.notDownloaded}
         </em>
