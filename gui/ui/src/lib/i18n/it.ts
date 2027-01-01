@@ -59,7 +59,6 @@ export const it: Messages = {
   status: {
     lead: "Le modifiche si applicano quando si fa clic su «Salva».",
     badFile: "Il file di configurazione è stato modificato a mano e non è valido; il demone usa la versione precedente.",
-    devVersion: "Versione di sviluppo: filtraggio, firewall, orari, policy dei browser e ricerca sicura sono applicati.",
     filtering: "Filtraggio",
     filteringBlack: "Lista nera: tutto è consentito tranne le categorie bloccate.",
     filteringWhite: "Lista bianca: tutto è bloccato tranne le categorie consentite.",

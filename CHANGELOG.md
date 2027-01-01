@@ -7,6 +7,7 @@ Changes that matter to users. Every version is on the
 
 - The “Status” page advises protecting startup with a password in the BIOS and on the boot
   loader, and links to a new [step-by-step guide](docs/DEMARRAGE.en.md).
+- The “Development version” notice is gone from the “Status” page.
 
 ## 0.1.0-rc.10 (2027-01-01)
 

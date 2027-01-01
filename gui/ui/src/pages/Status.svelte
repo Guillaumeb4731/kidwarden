@@ -19,7 +19,6 @@
     {tx(S.status.config_error)}
   </div>
 {/if}
-<div class="banner warn">{m.status.devVersion}</div>
 {#each S.status.firewall.warnings as warning}
   <div class="banner error">{tx(warning)}</div>
 {/each}

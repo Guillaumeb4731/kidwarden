@@ -61,7 +61,6 @@ export const es: Messages = {
   status: {
     lead: "Los cambios se aplican al pulsar «Guardar».",
     badFile: "El archivo de configuración se ha modificado a mano y no es válido; el demonio usa la versión anterior.",
-    devVersion: "Versión de desarrollo: se aplican el filtrado, el cortafuegos, los horarios, las políticas de los navegadores y la búsqueda segura.",
     filtering: "Filtrado",
     filteringBlack: "Lista negra: todo está permitido salvo las categorías bloqueadas.",
     filteringWhite: "Lista blanca: todo está bloqueado salvo las categorías permitidas.",

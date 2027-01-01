@@ -62,7 +62,6 @@ export const fr = {
   status: {
     lead: "Les modifications s'appliquent quand vous cliquez sur « Enregistrer ».",
     badFile: "Le fichier de configuration a été modifié à la main et n'est pas valable ; le démon utilise la version précédente.",
-    devVersion: "Version de développement : le filtrage, le pare-feu, les horaires, les politiques des navigateurs et la recherche sécurisée sont appliqués.",
     filtering: "Filtrage",
     filteringBlack: "Liste noire : tout est permis sauf les catégories bloquées.",
     filteringWhite: "Liste blanche : tout est bloqué sauf les catégories permises.",

@@ -61,7 +61,6 @@ export const en: Messages = {
   status: {
     lead: "Changes apply when you click “Save”.",
     badFile: "The configuration file was edited by hand and is not valid; the daemon uses the previous version.",
-    devVersion: "Development version: filtering, firewall, schedules, browser policies and safe search are enforced.",
     filtering: "Filtering",
     filteringBlack: "Blacklist: everything is allowed except the blocked categories.",
     filteringWhite: "Whitelist: everything is blocked except the allowed categories.",
