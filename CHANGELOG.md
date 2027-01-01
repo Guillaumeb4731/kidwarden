@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- The “Status” page advises protecting startup with a password in the BIOS and on the boot
+  loader, and links to a new [step-by-step guide](docs/DEMARRAGE.en.md).
+
 ## 0.1.0-rc.10 (2027-01-01)
 
 - New “Backup” page: export the settings to a file, and import them, for example on another

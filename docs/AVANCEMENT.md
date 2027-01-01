@@ -48,6 +48,9 @@ Détail des essais :
   et `kidwardenctl hours` lui demande un mot de passe.
 - **Export et import** (Fedora et Ubuntu) : fichier écrit, relu et enregistré depuis la page
   « Sauvegarde » ; compte et catégorie inconnus ignorés, mauvais fichier refusé.
+- **Protection du démarrage** (Fedora et Ubuntu) : étapes de la page
+  [Protéger le démarrage](DEMARRAGE.md) suivies telles quelles ; démarrage normal sans mot de
+  passe, modification refusée sans lui, retour en arrière.
 - **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
   de Chromium 159) : politiques chargées, autorité approuvée, retrait propre. Sur Fedora,
   un certificat hors de la contrainte de noms est refusé et le `policies.json` de
@@ -75,7 +78,8 @@ changement.
 - Debian, Linux Mint et le bureau Cinnamon ;
 - les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
-- une navigation longue en liste blanche stricte.
+- une navigation longue en liste blanche stricte ;
+- la protection du démarrage ailleurs que sur Fedora et Ubuntu.
 
 ## À faire
 
@@ -83,7 +87,7 @@ Fonction de CTparental encore absente :
 
 | Fonction | Option de CTparental | Remarque |
 |---|---|---|
-| Mot de passe de GRUB | `-grubPon` | plus tard : un message conseillant de protéger le chargeur de démarrage et le BIOS, l'un sans l'autre ne servant à rien |
+| Mot de passe de GRUB | `-grubPon` | KidWarden ne le pose pas lui-même : la page « État » le conseille, avec celui du BIOS, et renvoie à [Protéger le démarrage](DEMARRAGE.md) |
 
 Volontairement non repris : le pare-feu complet (`IPRULES`), qui sort du contrôle parental,
 les journaux du pare-feu et des sessions sur un an (`-logon`), et la synchronisation entre un

@@ -1,10 +1,12 @@
 //! KidWarden : interface graphique d'administration.
 //!
 //! Tourne avec les droits de l'utilisateur qui l'ouvre. Elle ne lit ni n'écrit que
-//! les fichiers d'export choisis par l'utilisateur (files.rs) : le reste passe par le démon kidwardend, qui demande à polkit le
-//! mot de passe d'un administrateur avant d'accepter.
+//! les fichiers d'export choisis par l'utilisateur (files.rs) : le reste passe par le
+//! démon kidwardend, qui demande à polkit le mot de passe d'un administrateur avant
+//! d'accepter.
 
 mod files;
+mod help;
 
 use kidwarden_client::{Client, Error};
 use kidwarden_core::i18n::{Lang, Text};
@@ -82,7 +84,8 @@ fn main() {
             lang,
             request,
             files::export_config,
-            files::import_config
+            files::import_config,
+            help::open_boot_help
         ])
         .setup(|app| {
             use tauri::Manager;

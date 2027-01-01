@@ -72,6 +72,15 @@ export const es: Messages = {
     footer: (version, path, revision) =>
       `Demonio kidwardend ${version} · configuración ${path} · revisión ${revision}`,
   },
+  boot: {
+    title: "Proteger el arranque",
+    why: "Un niño con conocimientos de informática puede eludir KidWarden arrancando el ordenador desde una memoria USB o modificando las opciones de arranque. Para evitarlo, ponga una contraseña:",
+    bios: "en la BIOS (UEFI), desactivando también el arranque desde USB;",
+    loader: "en el gestor de arranque (GRUB o equivalente).",
+    both: "Hacen falta las dos: una sin la otra no basta.",
+    how: "Cómo hacerlo (en inglés)",
+    read: "Entendido",
+  },
   dns: {
     title: "Resolutor filtrante",
     stopped: "Detenido",

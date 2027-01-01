@@ -70,6 +70,15 @@ export const it: Messages = {
     footer: (version, path, revision) =>
       `Demone kidwardend ${version} · configurazione ${path} · revisione ${revision}`,
   },
+  boot: {
+    title: "Proteggere l'avvio",
+    why: "Un bambino esperto di informatica può aggirare KidWarden avviando il computer da una chiavetta USB o modificando le opzioni di avvio. Per evitarlo, imposti una password:",
+    bios: "nel BIOS (UEFI), disattivando anche l'avvio da USB;",
+    loader: "nel boot loader (GRUB o equivalente).",
+    both: "Servono entrambe: una senza l'altra non basta.",
+    how: "Come fare (in inglese)",
+    read: "Ho capito",
+  },
   dns: {
     title: "Resolver filtrante",
     stopped: "Fermo",

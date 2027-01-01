@@ -73,6 +73,15 @@ export const fr = {
     footer: (version: string, path: string, revision: number) =>
       `Démon kidwardend ${version} · configuration ${path} · révision ${revision}`,
   },
+  boot: {
+    title: "Protéger le démarrage",
+    why: "Un enfant à l'aise avec l'informatique peut contourner KidWarden en démarrant l'ordinateur sur une clé USB ou en modifiant les options de démarrage. Pour l'éviter, mettez un mot de passe :",
+    bios: "au BIOS (UEFI), en désactivant aussi le démarrage sur USB ;",
+    loader: "au chargeur de démarrage (GRUB ou équivalent).",
+    both: "Il faut les deux : l'un sans l'autre ne suffit pas.",
+    how: "Comment faire",
+    read: "J'ai compris",
+  },
   dns: {
     title: "Résolveur filtrant",
     stopped: "Arrêté",

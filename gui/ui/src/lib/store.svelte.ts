@@ -215,6 +215,16 @@ export async function importConfig() {
   }
 }
 
+// ---------- aide ----------
+
+export async function openBootHelp() {
+  try {
+    await window.__TAURI__.core.invoke("open_boot_help");
+  } catch (e) {
+    toast(tx(e), true);
+  }
+}
+
 // ---------- état du démon et listes ----------
 
 /// Relit l'état ; si une mise à jour des listes vient de finir, recharge le catalogue.
