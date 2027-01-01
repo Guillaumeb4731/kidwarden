@@ -133,7 +133,7 @@ export const en: Messages = {
     allowed: "Always allowed",
     allowedText: "Allowed even if they are in a blocked category, or in whitelist mode.",
     blockedAddresses: "Blocked addresses",
-    blockedAddressesText: "Blocked for all accounts of the computer, administrators included. One IP address or network (203.0.113.0/24) per line.",
+    blockedAddressesText: "Blocked for filtered accounts, even if they are in the allowed addresses. One IP address or network (203.0.113.0/24) per line.",
     addresses: "Allowed addresses",
     addressesText: "Can be reached even if they are in a blocked category or with the strict whitelist, such as the home printer or server. One IP address or network (192.168.1.0/24) per line.",
   },

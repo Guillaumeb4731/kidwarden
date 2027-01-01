@@ -50,7 +50,7 @@ A missing key takes its default value. An unknown key is rejected.
 | `allowed_domains` | `[]` | sites that are always allowed, with their subdomains |
 | `strict_whitelist` | `false` | in allowlist mode, also rejects direct access by IP address |
 | `allowed_addresses` | `[]` | addresses or networks that can always be reached, for example `"192.168.1.20"` or `"192.168.1.0/24"` |
-| `blocked_addresses` | `[]` | addresses or networks blocked for every account, root included; they take priority over allowed addresses |
+| `blocked_addresses` | `[]` | addresses or networks blocked for filtered accounts; they take priority over allowed addresses |
 
 `kidwardenctl categories` lists the category names and descriptions.
 
@@ -101,6 +101,10 @@ The default local networks are `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
 Without the `privileged` key, an administrator (member of `wheel`, `sudo` or `admin`) is
 not filtered and other accounts are. An account that loses its rights is filtered again
 within a minute. `time_limits` has no effect on an administrator.
+
+The guest account and accounts from a directory (LDAP, Active Directory, systemd-homed) are
+filtered from their first connection. A directory account appears in the interface once it
+has logged in; time limits close its sessions without locking its password.
 
 The `[privileged]` section of versions up to 0.1.0-rc.4 is converted at startup.
 

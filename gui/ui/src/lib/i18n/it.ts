@@ -131,7 +131,7 @@ export const it: Messages = {
     allowed: "Sempre consentiti",
     allowedText: "Consentiti anche se sono in una categoria bloccata, o in modalità lista bianca.",
     blockedAddresses: "Indirizzi bloccati",
-    blockedAddressesText: "Bloccati per tutti gli account del computer, amministratori compresi. Un indirizzo IP o una rete (203.0.113.0/24) per riga.",
+    blockedAddressesText: "Bloccati per gli account filtrati, anche se sono negli indirizzi consentiti. Un indirizzo IP o una rete (203.0.113.0/24) per riga.",
     addresses: "Indirizzi consentiti",
     addressesText: "Raggiungibili anche se sono in una categoria bloccata o con la lista bianca rigorosa, come la stampante o il server di casa. Un indirizzo IP o una rete (192.168.1.0/24) per riga.",
   },

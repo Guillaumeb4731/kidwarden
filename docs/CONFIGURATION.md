@@ -50,7 +50,7 @@ Une clé absente prend sa valeur par défaut. Une clé inconnue est refusée.
 | `allowed_domains` | `[]` | sites toujours permis, sous-domaines compris |
 | `strict_whitelist` | `false` | en liste blanche, refuse aussi l'accès direct par adresse IP |
 | `allowed_addresses` | `[]` | adresses ou réseaux toujours joignables, par exemple `"192.168.1.20"` ou `"192.168.1.0/24"` |
-| `blocked_addresses` | `[]` | adresses ou réseaux bloqués pour tous les comptes, root compris ; ils l'emportent sur les adresses permises |
+| `blocked_addresses` | `[]` | adresses ou réseaux bloqués pour les comptes filtrés ; ils l'emportent sur les adresses permises |
 
 `kidwardenctl categories` donne le nom et la description des catégories.
 
@@ -101,6 +101,11 @@ Les réseaux locaux par défaut sont `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0
 Sans la clé `privileged`, un administrateur (membre de `wheel`, `sudo` ou `admin`) n'est
 pas filtré et les autres comptes le sont. Un compte qui perd ses droits est filtré de
 nouveau dans la minute. `time_limits` est sans effet sur un administrateur.
+
+Le compte invité et les comptes d'un annuaire (LDAP, Active Directory, systemd-homed) sont
+filtrés dès leur première connexion. Un compte d'annuaire apparaît dans l'interface une fois
+qu'il a ouvert une session ; les horaires ferment ses sessions, sans verrouiller son mot de
+passe.
 
 La section `[privileged]` des versions jusqu'à la 0.1.0-rc.4 est convertie au démarrage.
 

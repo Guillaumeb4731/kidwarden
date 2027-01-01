@@ -4,12 +4,13 @@
 //! partie filtrage. Pour chaque compte filtré :
 //! - ses requêtes DNS (port 53) sont renvoyées au résolveur filtrant ;
 //! - DNS-over-TLS et DNS-over-QUIC (port 853), qui le contourneraient, sont rejetés ;
-//! - les adresses IP des catégories bloquées sont rejetées, sauf celles que la
-//!   configuration permet ;
+//! - les adresses bloquées de la configuration sont rejetées, puis celles des
+//!   catégories bloquées, sauf celles que la configuration permet ;
 //! - en liste blanche stricte, seules les adresses données par le résolveur (voir
 //!   relay.rs) et celles de la configuration sont joignables.
 //!
-//! Les adresses bloquées de la configuration le sont pour tous les comptes.
+//! Est filtré tout uid de compte humain, connu ou non, sauf les comptes privilégiés
+//! (voir accounts.rs).
 //!
 //! La table est rechargée d'un bloc (`nft -f -`, une transaction) et seulement
 //! quand ce qui la compose a changé.
@@ -20,6 +21,7 @@ use kidwarden_core::config::{Config, Mode, parse_v4, parse_v6};
 use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::Index;
 use kidwarden_core::protocol::{FirewallStatus, SystemUser};
+use kidwarden_core::users::UidRange;
 use md5::{Digest, Md5};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -32,7 +34,7 @@ use std::sync::{Arc, Mutex};
 
 pub const TABLE: &str = "inet kidwarden";
 /// Change quand la façon d'écrire les règles change.
-const FORMAT: &str = "kidwarden-nft-4";
+const FORMAT: &str = "kidwarden-nft-5";
 
 /// Ce dont dépendent les règles.
 #[derive(Clone)]
@@ -74,14 +76,15 @@ impl Nets {
 /// Les règles à charger.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub uids: Vec<u32>,
+    /// Comptes filtrés.
+    pub uids: Vec<UidRange>,
     /// Comptes dont le temps de navigation est épuisé : tout le réseau coupé,
     /// sauf la boucle locale et `uncounted`.
     pub web_blocked: Vec<u32>,
     pub uncounted: Nets,
-    /// Bloquées pour tous les comptes.
+    /// Bloquées par la configuration, même si elles sont dans `allowed`.
     pub denied: Nets,
-    /// Bloquées pour les comptes filtrés (catégories), sauf celles de `allowed`.
+    /// Bloquées par les catégories, sauf celles de `allowed`.
     pub blocked: Nets,
     pub allowed: Nets,
     pub v6_loopback: bool,
@@ -107,7 +110,7 @@ pub fn filtered(config: &Config, users: &[SystemUser]) -> Vec<SystemUser> {
 /// Lit les adresses des catégories : bloquées en liste noire, permises en liste
 /// blanche stricte. En liste blanche simple, le résolveur bloque déjà tout nom non
 /// permis et les adresses restent libres.
-pub fn plan(input: &Input, uids: Vec<u32>) -> std::io::Result<Plan> {
+pub fn plan(input: &Input, uids: Vec<UidRange>) -> std::io::Result<Plan> {
     let f = &input.config.filtering;
     let mut p = Plan {
         uids,
@@ -163,9 +166,16 @@ fn elements<A: std::fmt::Display>(set: &BTreeSet<(A, u8)>, full: u8) -> String {
 /// résolveur et secondes qu'il leur reste (liste blanche stricte).
 pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
     let mut s = format!("table {TABLE}\ndelete table {TABLE}\ntable {TABLE} {{\n");
-    s.push_str("\tset filtered {\n\t\ttypeof meta skuid\n");
+    s.push_str("\tset filtered {\n\t\ttypeof meta skuid\n\t\tflags interval\n");
     if !p.uids.is_empty() {
-        let uids: Vec<String> = p.uids.iter().map(u32::to_string).collect();
+        let one = |(a, b): &UidRange| {
+            if a == b {
+                a.to_string()
+            } else {
+                format!("{a}-{b}")
+            }
+        };
+        let uids: Vec<String> = p.uids.iter().map(one).collect();
         let _ = writeln!(s, "\t\telements = {{ {} }}", uids.join(", "));
     }
     s.push_str("\t}\n");
@@ -217,17 +227,9 @@ pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
     s.push_str(
         "\tchain filter_output {\n\
          \t\ttype filter hook output priority filter; policy accept;\n\
-         \t\t# adresses bloquées pour tous les comptes\n\
-         \t\toifname != \"lo\" ip daddr @denied_v4 reject\n\
-         \t\toifname != \"lo\" ip6 daddr @denied_v6 reject\n\
          \t\t# temps de navigation épuisé (horaires)\n\
          \t\tmeta skuid @web_blocked oifname != \"lo\" jump web_over\n\
          \t\tmeta skuid @filtered jump filtered\n\
-         \t}\n\
-         \tchain filter_input {\n\
-         \t\ttype filter hook input priority filter; policy accept;\n\
-         \t\tiifname != \"lo\" ip saddr @denied_v4 drop\n\
-         \t\tiifname != \"lo\" ip6 saddr @denied_v6 drop\n\
          \t}\n\
          \tchain web_over {\n\
          \t\t# boucle locale par adresse : une requête DNS redirigée garde son interface\n\
@@ -242,7 +244,10 @@ pub fn script(p: &Plan, learned: &[(IpAddr, u64)]) -> String {
          \t\tmeta l4proto { tcp, udp } th dport 853 reject\n\
          \t\t# requête DNS non redirigée : IPv6 sans boucle locale, ou même port qu'une\n\
          \t\t# requête récente d'un compte non filtré (nat ne voit que les nouvelles connexions)\n\
-         \t\tmeta l4proto { tcp, udp } th dport 53 reject\n",
+         \t\tmeta l4proto { tcp, udp } th dport 53 reject\n\
+         \t\t# adresses bloquées par la configuration : avant celles qu'elle permet\n\
+         \t\toifname != \"lo\" ip daddr @denied_v4 reject\n\
+         \t\toifname != \"lo\" ip6 daddr @denied_v6 reject\n",
     );
     s.push_str(if p.strict {
         // connexions déjà ouvertes : une adresse peut se refermer pendant un long
@@ -402,7 +407,7 @@ fn names_fingerprint(i: &Input) -> String {
 
 fn fingerprint(
     input: Option<&Input>,
-    uids: &[u32],
+    uids: &[UidRange],
     web_blocked: &[u32],
     uncounted: &[String],
 ) -> String {
@@ -538,12 +543,20 @@ impl Firewall {
             return;
         }
 
-        let users = match (&input, crate::server::system_users()) {
-            (None, _) => Vec::new(),
-            (Some(i), Ok(u)) => filtered(&i.config, &u),
-            (Some(_), Err(e)) => return self.fail(e),
+        let (users, uids) = match &input {
+            None => Default::default(),
+            Some(i) => {
+                let config = i.config.clone();
+                let read = tokio::task::spawn_blocking(move || {
+                    let a = crate::accounts::read(&config)?;
+                    Ok((filtered(&config, &a.users), a.filtered_uids(&config)))
+                });
+                match read.await.unwrap_or_else(|e| Err(Text::raw(e.to_string()))) {
+                    Ok(r) => r,
+                    Err(e) => return self.fail(e),
+                }
+            }
         };
-        let uids: Vec<u32> = users.iter().map(|u| u.uid).collect();
         let fp = fingerprint(input.as_ref(), &uids, &web_blocked, &uncounted);
         let same = self.lock().fingerprint.as_deref() == Some(fp.as_str());
         if same
@@ -682,7 +695,7 @@ mod tests {
     #[test]
     fn script_nft() {
         let mut p = Plan {
-            uids: vec![1001, 1002],
+            uids: vec![(1001, 1002), (1004, 1004)],
             v6_loopback: true,
             ..Plan::default()
         };
@@ -690,7 +703,7 @@ mod tests {
         p.blocked.v4.insert(("10.0.0.0".parse().unwrap(), 8));
         let s = script(&p, &[]);
         assert!(s.starts_with("table inet kidwarden\ndelete table inet kidwarden\n"));
-        assert!(s.contains("elements = { 1001, 1002 }"));
+        assert!(s.contains("elements = { 1001-1002, 1004 }"));
         assert!(s.contains("elements = { 1.2.3.4, 10.0.0.0/8 }"));
         assert!(s.contains("dnat ip to 127.0.0.10:54"));
         assert!(s.contains("\t\tmeta l4proto { tcp, udp } th dport 53 reject\n"));
@@ -711,13 +724,13 @@ mod tests {
         let no6 = script(&Plan::default(), &[]);
         assert!(!no6.contains("dnat ip6"));
         assert!(no6.contains("meta l4proto { tcp, udp } th dport 53 reject"));
-        assert!(!no6.contains("typeof meta skuid\n\t\telements"));
+        assert!(!no6.contains("flags interval\n\t\telements"));
     }
 
     #[test]
     fn script_strict() {
         let p = Plan {
-            uids: vec![1001],
+            uids: vec![(1001, 1001)],
             allowed: Nets::parse(&["192.168.1.0/24".into()]),
             v6_loopback: true,
             strict: true,
@@ -731,6 +744,7 @@ mod tests {
         // le port 853 reste rejeté même vers une adresse permise, et tout le reste l'est
         let at = |x: &str| s.find(x).unwrap_or_else(|| panic!("{x}"));
         assert!(at("dport 853 reject") < at("@allowed_v4 accept"));
+        assert!(at("@denied_v6 reject") < at("ct state established accept"));
         assert!(s.contains("ip6 daddr @learned_v6 accept\n\t\treject\n\t}\n"));
         assert!(!script(&Plan::default(), &[]).contains("learned"));
     }
@@ -739,7 +753,7 @@ mod tests {
     fn ordre_des_regles() {
         let nets = |a: &str| Nets::parse(&[a.into()]);
         let p = Plan {
-            uids: vec![1001],
+            uids: vec![(1001, 1001)],
             web_blocked: vec![1001],
             uncounted: nets("192.168.0.0/16"),
             denied: nets("203.0.113.9"),
@@ -759,8 +773,10 @@ mod tests {
             let set = set.split("\t}\n").next().unwrap();
             assert!(set.contains(&format!("elements = {{ {e} }}")), "{set}");
         }
-        // bloquées pour tous, avant tout ce qui dépend du compte
-        assert!(at("ip daddr @denied_v4 reject") < at("meta skuid @web_blocked"));
+        // bloquées pour les seuls comptes filtrés, et avant celles qui sont permises
+        assert!(at("\tchain filtered {") < at("ip daddr @denied_v4 reject"));
+        assert!(at("ip daddr @denied_v4 reject") < at("ip daddr @allowed_v4 accept"));
+        assert!(!s.contains("hook input"));
         assert!(at("jump web_over") < at("jump filtered\n"));
         assert!(at("ip daddr @allowed_v4 accept") < at("ip daddr @blocked_v4 reject"));
         assert!(at("dport 853 reject") < at("ip daddr @allowed_v4 accept"));
@@ -813,17 +829,17 @@ mod tests {
             gen_dir: base.clone(),
             v6_loopback: true,
         };
-        let p = plan(&input, vec![1001]).unwrap();
+        let p = plan(&input, vec![(1001, 1001)]).unwrap();
         assert_eq!((p.blocked.v4.len(), p.blocked.v6.len()), (2, 1));
         input.config.filtering.mode = Mode::Whitelist;
-        let p = plan(&input, vec![1001]).unwrap();
+        let p = plan(&input, vec![(1001, 1001)]).unwrap();
         assert!(p.blocked == Nets::default() && !p.strict);
         // liste blanche stricte : adresses des catégories permises et de la configuration
         input.config.filtering.strict_whitelist = true;
         input.config.filtering.whitelist = vec!["adult".into()];
         input.config.filtering.allowed_addresses =
             vec!["192.168.1.20".into(), "2001:db8:1::/48".into()];
-        let p = plan(&input, vec![1001]).unwrap();
+        let p = plan(&input, vec![(1001, 1001)]).unwrap();
         assert!(p.strict);
         assert_eq!((p.allowed.v4.len(), p.allowed.v6.len()), (3, 2));
         assert!(p.blocked == Nets::default());
@@ -856,7 +872,7 @@ fn script_reel() {
         gen_dir,
         v6_loopback: true,
     };
-    let p = plan(&input, vec![1001, 1002]).unwrap();
+    let p = plan(&input, vec![(1001, 1002), (65536, u32::MAX - 1)]).unwrap();
     fs::write(
         std::env::var("KIDWARDEN_NFT_OUT").expect("KIDWARDEN_NFT_OUT"),
         script(

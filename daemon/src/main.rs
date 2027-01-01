@@ -4,6 +4,7 @@
 //! répond sur un socket Unix à l'interface graphique et à kidwardenctl. Toute
 //! modification passe par lui, après autorisation polkit.
 
+mod accounts;
 mod browsers;
 mod dns;
 mod firewall;
