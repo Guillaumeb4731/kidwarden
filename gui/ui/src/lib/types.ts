@@ -105,6 +105,7 @@ export interface Lists {
 /// Utilisation du jour d'un compte.
 export interface UserTime {
   name: string;
+  uid: number;
   session: boolean;
   allowed: boolean;
   minutes: number;

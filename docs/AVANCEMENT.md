@@ -43,6 +43,9 @@ Détail des essais :
   changent.
 - **Avertissements** : chacun remplace le précédent, deux de la même minute sont réunis,
   et un avertissement fermé n'empêche pas le suivant.
+- **Mon temps restant** (Fedora et Ubuntu, session GNOME d'un enfant) : notification affichée
+  depuis l'entrée de menu, remplacée au clic suivant ; l'enfant ne reçoit que son propre temps
+  et `kidwardenctl hours` lui demande un mot de passe.
 - **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
   de Chromium 159) : politiques chargées, autorité approuvée, retrait propre. Sur Fedora,
   un certificat hors de la contrainte de noms est refusé et le `policies.json` de

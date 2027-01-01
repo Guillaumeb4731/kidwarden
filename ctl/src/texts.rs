@@ -26,6 +26,7 @@ Commandes :
   browsers                        politiques des navigateurs et autorité locale
   safesearch                      redirections de Brave Search, Qwant et Lilo
   hours                           utilisation du jour des comptes qui ont des horaires
+  time-left [--notify]            temps qu'il reste à ton compte (ou en notification)
   version                         version de kidwardenctl",
         en: "usage: kidwardenctl [--socket PATH] COMMAND
 
@@ -48,6 +49,7 @@ Commands:
   browsers                        browser policies and local authority
   safesearch                      Brave Search, Qwant and Lilo redirections
   hours                           today's usage of the accounts that have schedules
+  time-left [--notify]            time left for your account (or as a notification)
   version                         kidwardenctl version",
         es: "uso: kidwardenctl [--socket RUTA] ORDEN
 
@@ -70,6 +72,7 @@ Commands:
   browsers                        políticas de los navegadores y autoridad local
   safesearch                      redirecciones de Brave Search, Qwant y Lilo
   hours                           uso de hoy de las cuentas con horarios
+  time-left [--notify]            tiempo que le queda a tu cuenta (o como notificación)
   version                         versión de kidwardenctl",
         it: "uso: kidwardenctl [--socket PERCORSO] COMANDO
 
@@ -92,6 +95,7 @@ Comandi:
   browsers                        policy dei browser e autorità locale
   safesearch                      reindirizzamenti di Brave Search, Qwant e Lilo
   hours                           uso di oggi degli account con orari
+  time-left [--notify]            tempo rimasto al tuo account (o come notifica)
   version                         versione di kidwardenctl",
     }
     pub fn missing_socket() {
@@ -237,6 +241,60 @@ Comandi:
         en: "invalid file, previous version in use: {error}",
         es: "archivo no válido, se usa la versión anterior: {error}",
         it: "file non valido, in uso la versione precedente: {error}",
+    }
+    pub fn time_not_ready() {
+        fr: "KidWarden vient de démarrer. Réessaie dans un instant.",
+        en: "KidWarden has just started. Try again in a moment.",
+        es: "KidWarden acaba de arrancar. Vuelve a intentarlo en un momento.",
+        it: "KidWarden si è appena avviato. Riprova tra un momento.",
+    }
+    pub fn time_unavailable() {
+        fr: "KidWarden ne répond pas pour le moment.",
+        en: "KidWarden is not answering at the moment.",
+        es: "KidWarden no responde por el momento.",
+        it: "KidWarden non risponde al momento.",
+    }
+    pub fn time_unlimited() {
+        fr: "Ton temps n'est pas limité aujourd'hui.",
+        en: "Your time is not limited today.",
+        es: "Tu tiempo no está limitado hoy.",
+        it: "Il tuo tempo non è limitato oggi.",
+    }
+    pub fn time_used_up() {
+        fr: "Ton temps d'ordinateur est épuisé pour aujourd'hui.",
+        en: "Your computer time is used up for today.",
+        es: "Se te ha acabado el tiempo de ordenador por hoy.",
+        it: "Il tuo tempo al computer per oggi è finito.",
+    }
+    pub fn time_outside() {
+        fr: "Tu es en dehors de tes horaires.",
+        en: "You are outside your allowed hours.",
+        es: "Estás fuera de tu horario.",
+        it: "Sei fuori dal tuo orario.",
+    }
+    pub fn time_session(left: &str) {
+        fr: "Il te reste {left} d'ordinateur.",
+        en: "You have {left} of computer time left.",
+        es: "Te quedan {left} de ordenador.",
+        it: "Ti restano {left} di computer.",
+    }
+    pub fn time_closing(end: &str) {
+        fr: "Ta session sera fermée à {end}.",
+        en: "Your session will close at {end}.",
+        es: "Tu sesión se cerrará a las {end}.",
+        it: "La tua sessione verrà chiusa alle {end}.",
+    }
+    pub fn time_web(left: &str) {
+        fr: "Il te reste {left} de navigation.",
+        en: "You have {left} of browsing left.",
+        es: "Te quedan {left} de navegación.",
+        it: "Ti restano {left} di navigazione.",
+    }
+    pub fn time_web_used_up() {
+        fr: "Ton temps de navigation est épuisé.",
+        en: "Your browsing time is used up.",
+        es: "Se te ha acabado el tiempo de navegación.",
+        it: "Il tuo tempo di navigazione è finito.",
     }
     pub fn hours_off() {
         fr: "horaires désactivés",

@@ -290,11 +290,17 @@ async fn session_lang(bus: &zbus::Connection) -> Option<Lang> {
     })
 }
 
-/// `kidwardend --notify RÉSUMÉ TEXTE NUMÉRO`, lancé par `notify` sous l'identité
-/// du compte ; TEXTE est un [`Text`] en JSON, NUMÉRO la notification à remplacer
-/// (0 : aucune). Rend le numéro de la notification affichée.
-pub async fn notify_child(summary: &str, body: &str, replaces: &str) -> Result<u32, Text> {
+/// `kidwardend --notify RÉSUMÉ TEXTE NUMÉRO [normal]`, lancé par `notify` sous l'identité
+/// du compte ; TEXTE est un [`Text`] en JSON, RÉSUMÉ aussi ou un texte simple, NUMÉRO la notification à remplacer
+/// (0 : aucune). `urgent` : reste affichée jusqu'à ce qu'on la ferme. Rend le numéro de la notification affichée.
+pub async fn notify_child(
+    summary: &str,
+    body: &str,
+    replaces: &str,
+    urgent: bool,
+) -> Result<u32, Text> {
     let body: Text = serde_json::from_str(body).map_err(|_| t::notify_bad_text())?;
+    let summary: Text = serde_json::from_str(summary).unwrap_or_else(|_| Text::raw(summary));
     let bus = zbus::Connection::session()
         .await
         .map_err(|e| t::session_bus(&e.to_string()))?;
@@ -303,13 +309,19 @@ pub async fn notify_child(summary: &str, body: &str, replaces: &str) -> Result<u
         .await
         .map_err(|e| t::notifications(&e.to_string()))?;
     let mut hints = BTreeMap::new();
-    // urgence critique : reste affichée
-    hints.insert("urgency", zbus::zvariant::Value::U8(2));
+    hints.insert(
+        "urgency",
+        zbus::zvariant::Value::U8(if urgent { 2 } else { 1 }),
+    );
     n.notify(
         "KidWarden",
         replaces.parse().unwrap_or(0),
-        "dialog-warning",
-        summary,
+        if urgent {
+            "dialog-warning"
+        } else {
+            "kidwarden-time-left"
+        },
+        summary.get(lang),
         body.get(lang),
         &[],
         hints,

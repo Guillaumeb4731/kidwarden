@@ -11,3 +11,4 @@ kidwarden-core.workspace = true
 kidwarden-client.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "process", "time"] }
 libc = "0.2.192"
+serde_json.workspace = true

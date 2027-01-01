@@ -144,7 +144,8 @@ Les limites se règlent par jour, dans `[users.NOM.schedule.JOUR]`, de `monday` 
 | `time-limits on\|off` | active ou suspend les horaires |
 | `lists`, `lists update` | état des listes, mise à jour immédiate |
 | `dns`, `firewall`, `browsers`, `safesearch` | état de chaque partie |
-| `hours` | temps utilisé aujourd'hui par chaque compte limité |
+| `hours` | temps utilisé aujourd'hui par chaque compte limité (mot de passe d'un administrateur) |
+| `time-left` | temps qu'il reste au compte qui la lance, sans mot de passe ; `--notify` l'affiche en notification, comme « Mon temps restant » dans le menu des applications |
 
 Lire ou modifier la configuration demande le mot de passe d'un administrateur. Dans un
 terminal sans agent polkit (une session ssh par exemple), `kidwardenctl` lance l'agent

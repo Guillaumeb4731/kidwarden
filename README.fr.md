@@ -24,7 +24,8 @@ réglages des navigateurs, pour chaque compte de l'ordinateur.
   hameçonnage…), vos propres sites et adresses IP bloqués ou permis, ou une liste
   blanche seule.
 - **Temps d'écran** : plages horaires pour chaque jour, temps de session et temps web
-  maximum, avec des avertissements à l'écran avant la fin.
+  maximum, avec des avertissements à l'écran avant la fin. « Mon temps restant », dans le
+  menu des applications, dit à l'enfant ce qu'il lui reste.
 - **Recherche sécurisée** : Google, YouTube, Bing, DuckDuckGo, Ecosia, Brave Search,
   Qwant et Lilo.
 - **Plus difficile à contourner** : un pare-feu par compte renvoie les requêtes DNS

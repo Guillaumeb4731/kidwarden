@@ -22,7 +22,8 @@ for each user account on the computer.
 - **Web filtering**: blocklists by category (adult, malware, phishing…), your own
   blocked and allowed sites and IP addresses, or an allowlist-only mode.
 - **Screen time**: allowed hours for each day, maximum session time and maximum web
-  time, with on-screen warnings before time runs out.
+  time, with on-screen warnings before time runs out. “My time left” in the applications
+  menu tells children how much they have left.
 - **Safe search**: Google, YouTube, Bing, DuckDuckGo, Ecosia, Brave Search, Qwant
   and Lilo.
 - **Harder to bypass**: a per-account firewall redirects DNS requests to the filter,

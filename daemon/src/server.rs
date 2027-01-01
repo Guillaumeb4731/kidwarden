@@ -12,7 +12,7 @@ use kidwarden_core::catalog::{self, CATALOG};
 use kidwarden_core::config::{Config, Context, DEFAULT_BLACKLIST, Issue};
 use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{
-    Category, ErrorCode, MAX_LINE, PROTOCOL_VERSION, Request, Response, Status,
+    Category, ErrorCode, HoursStatus, MAX_LINE, PROTOCOL_VERSION, Request, Response, Status,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -115,6 +115,10 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
             let mut store = shared.store.lock().await;
             store.refresh();
             let c = store.config();
+            let mut hours = shared.hours.status();
+            if !conn.authorized {
+                only_own(&mut hours, conn.subject.uid);
+            }
             Response::Status(Status {
                 daemon_version: env!("CARGO_PKG_VERSION").to_owned(),
                 config_path: store.path().display().to_string(),
@@ -127,7 +131,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 lists: shared.lists.status(),
                 dns: shared.dns.status(),
                 firewall: shared.firewall.status(),
-                hours: shared.hours.status(),
+                hours,
                 browsers: shared.browsers.status(),
                 safesearch: shared.safesearch.status(),
             })
@@ -195,6 +199,11 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
             }
         }
     }
+}
+
+/// Le temps des autres comptes ne regarde que les administrateurs.
+fn only_own(hours: &mut HoursStatus, uid: u32) {
+    hours.users.retain(|u| u.uid == uid);
 }
 
 async fn authenticate(conn: &mut Conn) -> Response {
@@ -295,4 +304,26 @@ fn catalog(lists: &Lists) -> Vec<Category> {
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kidwarden_core::protocol::UserTime;
+
+    #[test]
+    fn chacun_son_temps() {
+        let user = |uid| UserTime {
+            uid,
+            ..UserTime::default()
+        };
+        let mut h = HoursStatus {
+            users: vec![user(1001), user(1002)],
+            ..HoursStatus::default()
+        };
+        only_own(&mut h, 1002);
+        assert_eq!(h.users, [user(1002)]);
+        only_own(&mut h, 1000);
+        assert!(h.users.is_empty());
+    }
 }
