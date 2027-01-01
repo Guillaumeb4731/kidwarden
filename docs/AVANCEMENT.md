@@ -9,18 +9,18 @@ Retour au [README](../README.fr.md).
 Ces essais ont eu lieu dans des machines virtuelles, au fil des préversions : ils n'ont pas
 tous été refaits à chaque version. Une case vide veut dire « non vérifié ».
 
-| | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) |
-|---|:---:|:---:|:---:|
-| Installation des paquets | ✓ | ✓ | ✓ |
-| Désinstallation des paquets | ✓ | ✓ | conteneur Arch |
-| Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) |
-| Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | |
-| Temps web : décompte et coupure | ✓ | ✓ | ✓ |
-| Horaires : verrouillage et fermeture de session | ✓ | | |
-| Avertissements à l'écran | ✓ | ✓ | ✓ |
-| Liste blanche stricte | ✓ | ✓ | ✓ |
-| Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ |
-| Traductions | ✓ | ✓ | |
+| | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) | Linux Mint 22.3 (Cinnamon) |
+|---|:---:|:---:|:---:|:---:|
+| Installation des paquets | ✓ | ✓ | ✓ | ✓ |
+| Désinstallation des paquets | ✓ | ✓ | conteneur Arch | ✓ |
+| Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) | ✓ |
+| Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | | ✓ (Firefox) |
+| Temps web : décompte et coupure | ✓ | ✓ | ✓ | ✓ |
+| Horaires : verrouillage et fermeture de session | ✓ | ✓ | | ✓ |
+| Avertissements à l'écran | ✓ | ✓ | ✓ | ✓ |
+| Liste blanche stricte | ✓ | ✓ | ✓ | |
+| Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ | |
+| Traductions | ✓ | ✓ | | |
 
 Détail des essais :
 
@@ -41,6 +41,12 @@ Détail des essais :
 - **Horaires** (Fedora, vraie session) : navigation coupée au bout du temps web, compte
   verrouillé et session fermée à la fin de la plage, déverrouillage quand les horaires
   changent.
+- **Verrouillage** (Fedora, Ubuntu et Linux Mint) : hors horaires, un compte sans mot de
+  passe est refusé (Mint) et l'écran de connexion reste utilisable par les autres ; la
+  connexion automatique marche de nouveau au démarrage du matin ; la date d'expiration
+  d'origine est rendue, aussi à la désinstallation.
+- **Linux Mint** : mise à jour depuis la rc.4, interface ouverte depuis le menu avec le mot de
+  passe d'un administrateur, export des réglages, « Mon temps restant ».
 - **Avertissements** : chacun remplace le précédent, deux de la même minute sont réunis,
   et un avertissement fermé n'empêche pas le suivant.
 - **Mon temps restant** (Fedora et Ubuntu, session GNOME d'un enfant) : notification affichée
@@ -48,7 +54,7 @@ Détail des essais :
   et `kidwardenctl hours` lui demande un mot de passe.
 - **Export et import** (Fedora et Ubuntu) : fichier écrit, relu et enregistré depuis la page
   « Sauvegarde » ; compte et catégorie inconnus ignorés, mauvais fichier refusé.
-- **Protection du démarrage** (Fedora et Ubuntu) : étapes de la page
+- **Protection du démarrage** (Fedora, Ubuntu et Linux Mint) : étapes de la page
   [Protéger le démarrage](DEMARRAGE.md) suivies telles quelles ; démarrage normal sans mot de
   passe, modification refusée sans lui, retour en arrière.
 - **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
@@ -75,11 +81,12 @@ changement.
 
 ## Pas encore vérifié
 
-- Debian, Linux Mint et le bureau Cinnamon ;
+- Debian ;
+- un compte en connexion automatique avec SDDM ou Plasma Login (KDE) ;
 - les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
 - une navigation longue en liste blanche stricte ;
-- la protection du démarrage ailleurs que sur Fedora et Ubuntu.
+- la protection du démarrage ailleurs que sur Fedora, Ubuntu et Linux Mint.
 
 ## À faire
 

@@ -3,6 +3,15 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- Fixed: outside the allowed hours, an account without a password (as Linux Mint allows)
+  could log in again for a few seconds at a time. The account now also expires until it is
+  allowed again. Accounts with automatic login under GNOME or KDE are still logged in
+  briefly when the computer starts, then logged out.
+- After a new installation, the filtering lists are downloaded right away instead of two
+  minutes later.
+
 ## 0.1.0-rc.11 (2027-01-01)
 
 - The “Status” page advises protecting startup with a password in the BIOS and on the boot

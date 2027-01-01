@@ -16,10 +16,9 @@ use tokio::sync::Notify;
 
 /// Délai avant une nouvelle tentative après un échec.
 const RETRY_AFTER: u64 = 3600;
-/// Premier passage du planificateur après le démarrage (laisser le réseau monter).
-pub const FIRST_CHECK: Duration = Duration::from_secs(120);
-/// Ensuite, toutes les…
-pub const CHECK_EVERY: Duration = Duration::from_secs(600);
+/// Sans aucune liste, rien n'est filtré : on n'attend pas une heure, l'échec vient
+/// souvent du réseau qui n'était pas encore là.
+const RETRY_WITHOUT_LISTS: u64 = 120;
 
 pub fn now() -> u64 {
     SystemTime::now()
@@ -113,6 +112,17 @@ impl Lists {
         fs::canonicalize(self.dir.join("current")).ok()
     }
 
+    /// Premier passage du planificateur après le démarrage : tout de suite ou presque après
+    /// une installation, sinon en laissant le réseau monter.
+    pub fn first_check(&self) -> Duration {
+        Duration::from_secs(if self.lock().index.is_none() { 5 } else { 120 })
+    }
+
+    /// Passages suivants.
+    pub fn check_every(&self) -> Duration {
+        Duration::from_secs(if self.lock().index.is_none() { 30 } else { 600 })
+    }
+
     /// Une mise à jour est-elle due ? Sans listes du tout, oui, même sans mise à
     /// jour automatique : le filtrage en a besoin.
     pub fn due(&self, auto: bool, interval_days: u8, now: u64) -> bool {
@@ -121,9 +131,14 @@ impl Lists {
         if s.running {
             return false;
         }
+        let retry_after = if inner.index.is_none() {
+            RETRY_WITHOUT_LISTS
+        } else {
+            RETRY_AFTER
+        };
         let failed_recently = s.last_error.is_some()
             && s.last_attempt
-                .is_some_and(|t| now.saturating_sub(t) < RETRY_AFTER);
+                .is_some_and(|t| now.saturating_sub(t) < retry_after);
         if failed_recently {
             return false;
         }
@@ -278,14 +293,15 @@ mod tests {
         let l = Lists::open(d.clone(), Arc::default()).unwrap();
         // aucune liste : due même sans mise à jour automatique
         assert!(l.due(false, 7, 1000));
-        // échec récent : on attend une heure
+        assert_eq!(l.first_check().as_secs(), 5);
+        // échec récent : on attend deux minutes, une heure s'il y a déjà des listes
         {
             let mut i = l.lock();
             i.status.last_attempt = Some(1000);
             i.status.last_error = Some(Text::raw("réseau"));
         }
-        assert!(!l.due(true, 7, 2000));
-        assert!(l.due(true, 7, 1000 + RETRY_AFTER));
+        assert!(!l.due(true, 7, 1000 + RETRY_WITHOUT_LISTS - 1));
+        assert!(l.due(true, 7, 1000 + RETRY_WITHOUT_LISTS));
         // listes présentes et récentes
         {
             let mut i = l.lock();
@@ -298,6 +314,10 @@ mod tests {
                 categories: vec![],
             });
         }
+        assert_eq!(l.first_check().as_secs(), 120);
+        l.lock().status.last_error = Some(Text::raw("réseau"));
+        assert!(!l.due(true, 1, 1000 + RETRY_AFTER - 1));
+        l.lock().status.last_error = None;
         assert!(!l.due(true, 7, 1000 + 86400));
         assert!(l.due(true, 7, 1000 + 7 * 86400));
         assert!(!l.due(false, 7, 1000 + 30 * 86400));

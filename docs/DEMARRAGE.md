@@ -117,7 +117,8 @@ appuyez sur `e` : GRUB doit demander un nom et un mot de passe.
 |---|---|
 | Fedora 45, GRUB 2.12 | essayé : démarrage, modification, mauvais mot de passe, retrait |
 | Ubuntu 26.04, GRUB 2.14 | essayé : démarrage, ancien noyau, modification, retrait |
-| Debian, Linux Mint | pas essayé ; même méthode qu'Ubuntu |
+| Linux Mint 22.3, GRUB 2.12 | essayé : démarrage, modification, mauvais mot de passe |
+| Debian | pas essayé ; même méthode qu'Ubuntu |
 | Arch, CachyOS (GRUB, systemd-boot, Limine) | pas essayé ; d'après la documentation |
 
 Ces essais ont eu lieu dans des machines virtuelles. Les réglages du BIOS n'ont pas été

@@ -52,6 +52,118 @@ struct Saved {
     used: BTreeMap<String, Used>,
     /// Comptes verrouillés par le démon : les seuls qu'il déverrouille.
     locked: BTreeSet<String>,
+    /// Date d'expiration d'origine des comptes verrouillés. Écrite avant le verrouillage :
+    /// un arrêt brutal entre les deux ne doit pas laisser un compte expiré pour toujours.
+    #[serde(default)]
+    expires: BTreeMap<String, String>,
+}
+
+impl Saved {
+    fn read(path: &Path) -> Self {
+        fs::read(path)
+            .ok()
+            .and_then(|t| serde_json::from_slice(&t).ok())
+            .unwrap_or_default()
+    }
+
+    fn write(&self, path: &Path) -> std::io::Result<()> {
+        let text = serde_json::to_vec_pretty(self).expect("sérialisable");
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, text).and_then(|()| fs::rename(&tmp, path))
+    }
+
+    /// Verrouillé, et expiré s'il le faut ; faux après une mise à jour depuis une version
+    /// qui ne verrouillait que le mot de passe.
+    fn fully_locked(&self, name: &str, expire: bool) -> bool {
+        self.locked.contains(name) && (!expire || self.expires.contains_key(name))
+    }
+
+    /// Comptes à déverrouiller un jour, même si leur verrouillage a été interrompu.
+    fn held(&self) -> BTreeSet<String> {
+        let started = self.expires.keys().cloned();
+        self.locked.iter().cloned().chain(started).collect()
+    }
+
+    fn unlock_args(&self, name: &str) -> Vec<String> {
+        system::unlock_args(name, self.expires.get(name).map(String::as_str))
+    }
+
+    fn released(&mut self, name: &str) {
+        self.locked.remove(name);
+        self.expires.remove(name);
+    }
+
+    /// Comptes verrouillés qui ont retrouvé le droit, ou n'ont plus d'horaires.
+    fn due_unlocks(&self, accounts: &[Account], date: &str, now: Time) -> Vec<String> {
+        let mut names = self.held();
+        names.retain(|n| match accounts.iter().find(|a| a.name == *n) {
+            Some(a) => {
+                let used = self.used.get(n).filter(|_| self.date == date);
+                decide(&a.day, used.copied().unwrap_or_default(), now).allowed
+            }
+            None => true,
+        });
+        names.into_iter().collect()
+    }
+}
+
+/// `kidwardend --unlock-due`, avant l'écran de connexion : un compte verrouillé la veille
+/// au soir et permis ce matin doit pouvoir ouvrir sa session automatique. Un compte mis
+/// depuis en connexion automatique ne doit plus être expiré (system::never_expire).
+pub fn unlock_due() -> Result<(), Text> {
+    let mut saved = Saved::read(Path::new(DEFAULT_FILE));
+    if saved.held().is_empty() {
+        return Ok(());
+    }
+    let config = kidwarden_core::DEFAULT_CONFIG;
+    let store = crate::store::Store::open(config.into()).map_err(|e| Text::ctx(config, e))?;
+    let accounts = Hours::accounts(store.config())?;
+    let local = system::local_now();
+    let names = saved.due_unlocks(&accounts, &local.date, local.time());
+    let result = unlock(&mut saved, names);
+    for name in system::never_expire() {
+        if let Some(date) = saved.expires.get(&name) {
+            let args = system::unexpire_args(&name, date);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            crate::setup::run("usermod", &args)?;
+            saved.expires.remove(&name);
+            saved
+                .write(Path::new(DEFAULT_FILE))
+                .map_err(|e| Text::ctx(DEFAULT_FILE, e))?;
+        }
+    }
+    result
+}
+
+/// À la désinstallation : aucun compte ne doit rester verrouillé.
+pub fn unlock_all() -> Result<(), Text> {
+    let mut saved = Saved::read(Path::new(DEFAULT_FILE));
+    let names = saved.held().into_iter().collect();
+    unlock(&mut saved, names)
+}
+
+/// Hors du bac à sable du démon : usermod est lancé directement.
+fn unlock(saved: &mut Saved, names: Vec<String>) -> Result<(), Text> {
+    let mut errors = Vec::new();
+    for name in names {
+        let args = saved.unlock_args(&name);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        match crate::setup::run("usermod", &args) {
+            Ok(()) => {
+                println!("{}", t::account_unlocked(&name));
+                saved.released(&name);
+                if let Err(e) = saved.write(Path::new(DEFAULT_FILE)) {
+                    errors.push(Text::ctx(DEFAULT_FILE, e));
+                }
+            }
+            Err(e) => errors.push(e),
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(Text::join(&errors, "\n"))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +208,9 @@ struct Account {
 }
 
 enum Action {
-    Lock(String),
+    /// Verrouille, et fait expirer le compte si c'est vrai.
+    Lock(String, bool),
+    Unexpire(String),
     Unlock(String),
     Terminate(String, u32),
     Notify(u32, u32, Text),
@@ -122,10 +236,7 @@ struct State {
 impl Hours {
     pub fn open(path: PathBuf, managed: bool) -> Arc<Self> {
         let saved = if managed {
-            fs::read(&path)
-                .ok()
-                .and_then(|t| serde_json::from_slice(&t).ok())
-                .unwrap_or_default()
+            Saved::read(&path)
         } else {
             Saved::default()
         };
@@ -248,8 +359,9 @@ impl Hours {
             &Nets::parse(&config.time_limits.uncounted_addresses),
         );
         let local = system::local_now();
-        let now = Time::from_hm(local.minute / 60, local.minute % 60).expect("heure valable");
+        let now = local.time();
 
+        let never_expire = system::never_expire();
         let mut actions = Vec::new();
         let web_changed;
         {
@@ -281,12 +393,16 @@ impl Hours {
                 let d = decide(&a.day, used, now);
                 let web_out = d.web_left == Some(0);
                 if d.allowed {
-                    if st.saved.locked.contains(&a.name) {
+                    if st.saved.held().contains(&a.name) {
                         actions.push(Action::Unlock(a.name.clone()));
                     }
                 } else {
-                    if a.local && !st.saved.locked.contains(&a.name) {
-                        actions.push(Action::Lock(a.name.clone()));
+                    let expire = !never_expire.contains(&a.name);
+                    if a.local && !st.saved.fully_locked(&a.name, expire) {
+                        actions.push(Action::Lock(a.name.clone(), expire));
+                    }
+                    if !expire && st.saved.expires.contains_key(&a.name) {
+                        actions.push(Action::Unexpire(a.name.clone()));
                     }
                     if session {
                         actions.push(Action::Terminate(a.name.clone(), a.uid));
@@ -335,9 +451,9 @@ impl Hours {
             }
             // comptes verrouillés qui n'ont plus d'horaires (retirés, désactivés, ou
             // compte devenu administrateur)
-            for name in &st.saved.locked {
-                if !accounts.iter().any(|a| a.name == *name) {
-                    actions.push(Action::Unlock(name.clone()));
+            for name in st.saved.held() {
+                if !accounts.iter().any(|a| a.name == name) {
+                    actions.push(Action::Unlock(name));
                 }
             }
             web_changed = st.web_blocked != web_blocked;
@@ -349,20 +465,31 @@ impl Hours {
 
         for action in actions {
             match action {
-                Action::Lock(name) => match system::set_locked(&name, true).await {
+                Action::Lock(name, expire) => match self.lock_account(&name, expire).await {
                     Ok(()) => {
                         eprintln!("{}", t::hours_locked(&name));
                         self.lock().saved.locked.insert(name);
                     }
                     Err(e) => self.fail(e),
                 },
-                Action::Unlock(name) => match system::set_locked(&name, false).await {
-                    Ok(()) => {
-                        eprintln!("{}", t::hours_unlocked(&name));
-                        self.lock().saved.locked.remove(&name);
+                Action::Unexpire(name) => {
+                    let date = self.lock().saved.expires.get(&name).cloned();
+                    let args = system::unexpire_args(&name, &date.unwrap_or_default());
+                    match system::run_usermod(&args).await {
+                        Ok(()) => drop(self.lock().saved.expires.remove(&name)),
+                        Err(e) => self.fail(e),
                     }
-                    Err(e) => self.fail(e),
-                },
+                }
+                Action::Unlock(name) => {
+                    let args = self.lock().saved.unlock_args(&name);
+                    match system::run_usermod(&args).await {
+                        Ok(()) => {
+                            eprintln!("{}", t::hours_unlocked(&name));
+                            self.lock().saved.released(&name);
+                        }
+                        Err(e) => self.fail(e),
+                    }
+                }
                 Action::Terminate(name, uid) => match system::terminate(uid).await {
                     Ok(()) => eprintln!("{}", t::hours_session_closed(&name)),
                     Err(e) => self.fail(e),
@@ -386,15 +513,26 @@ impl Hours {
         }
     }
 
+    async fn lock_account(&self, name: &str, expire: bool) -> Result<(), Text> {
+        if expire {
+            let original = system::current_expiry(name)?;
+            // déjà notée : verrouillage interrompu, la date lue serait la nôtre
+            let mut st = self.lock();
+            st.saved.expires.entry(name.to_owned()).or_insert(original);
+            st.saved
+                .write(&self.path)
+                .map_err(|e| Text::ctx(self.path.display(), e))?;
+        }
+        system::run_usermod(&system::lock_args(name, expire)).await
+    }
+
     fn fail(&self, e: Text) {
         eprintln!("{}", e.context(t::hours()));
         self.lock().status.last_error = Some(e);
     }
 
     fn save(&self) {
-        let text = serde_json::to_vec_pretty(&self.lock().saved).expect("sérialisable");
-        let tmp = self.path.with_extension("json.tmp");
-        if let Err(e) = fs::write(&tmp, text).and_then(|()| fs::rename(&tmp, &self.path)) {
+        if let Err(e) = self.lock().saved.write(&self.path) {
             eprintln!("{}", Text::ctx(self.path.display(), e).context(t::hours()));
         }
     }
@@ -472,6 +610,46 @@ mod tests {
             ..DayLimits::default()
         };
         assert_eq!(decide(&soir, none, t("23:55")).remaining, Some(5));
+    }
+
+    #[test]
+    fn deverrouillages() {
+        // fichier d'une version qui ne faisait pas expirer les comptes
+        let mut s: Saved = serde_json::from_str(
+            r#"{"date":"2027-01-01","last_minute":null,
+                "used":{"ado":{"minutes":60,"web":0}},"locked":["enfant","ado","parti"]}"#,
+        )
+        .unwrap();
+        assert!(!s.fully_locked("enfant", true));
+        assert!(s.fully_locked("enfant", false));
+        // verrouillage interrompu : date notée, compte pas encore dans `locked`
+        s.expires.insert("coupure".into(), "21000".into());
+        assert_eq!(s.held().len(), 4);
+
+        let account = |name: &str, minutes, hours: &str| Account {
+            name: name.into(),
+            uid: 1001,
+            gid: 1001,
+            local: true,
+            day: DayLimits {
+                minutes,
+                web_minutes: None,
+                hours: vec![Range::parse(hours).unwrap()],
+            },
+        };
+        let accounts = [
+            account("enfant", None, "08:00-20:00"),
+            account("ado", Some(60), "08:00-20:00"),
+            account("coupure", None, "08:00-20:00"),
+        ];
+        let due = |date, time| s.due_unlocks(&accounts, date, t(time));
+        // « parti » n'a plus d'horaires ; « ado » a épuisé son temps jusqu'à demain
+        assert_eq!(due("2027-01-01", "07:59"), ["parti"]);
+        assert_eq!(due("2027-01-01", "08:00"), ["coupure", "enfant", "parti"]);
+        assert_eq!(due("2027-01-02", "08:00").len(), 4);
+
+        s.released("coupure");
+        assert!(!s.held().contains("coupure"));
     }
 
     #[test]

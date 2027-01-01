@@ -111,6 +111,7 @@ async fn main() {
     let once: Option<fn() -> Result<(), Text>> = match argv.get(1).map(String::as_str) {
         Some("--setup") if argv.len() == 2 => Some(setup::setup),
         Some("--uninstall") if argv.len() == 2 => Some(setup::uninstall),
+        Some("--unlock-due") if argv.len() == 2 => Some(hours::unlock_due),
         Some("--load-firewall") if argv.len() == 2 => Some(firewall::load_saved),
         _ => None,
     };
@@ -217,7 +218,7 @@ async fn run() -> Result<(), Text> {
 
 /// Met les listes à jour quand c'est dû (réglages lus à chaque passage).
 async fn schedule_lists(shared: Arc<Shared>) {
-    tokio::time::sleep(lists::FIRST_CHECK).await;
+    tokio::time::sleep(shared.lists.first_check()).await;
     loop {
         let (auto, days) = {
             let mut store = shared.store.lock().await;
@@ -228,6 +229,6 @@ async fn schedule_lists(shared: Arc<Shared>) {
         if shared.lists.due(auto, days, lists::now()) {
             shared.lists.start_update();
         }
-        tokio::time::sleep(lists::CHECK_EVERY).await;
+        tokio::time::sleep(shared.lists.check_every()).await;
     }
 }
