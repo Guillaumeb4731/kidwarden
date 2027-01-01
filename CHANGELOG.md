@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.14 (2027-01-01)
 
 - Browser policies now also apply to the Flatpak versions of Chrome, Chromium, Brave and
   Edge, which were reported as out of reach.
