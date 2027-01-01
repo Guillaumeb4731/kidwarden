@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.13 (2027-01-01)
 
 - Fixed: with the SDDM login screen (KDE), the screen stayed black after time limits closed a
   session, and nobody could log in until the computer was restarted.
