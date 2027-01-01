@@ -510,10 +510,10 @@ pub const CATALOG: &[Known] = &[
     k(
         "adultsearchengine",
         false,
-        "Moteurs de recherche dont la fonction SafeSearch n'existe pas ou n'est pas encore prise en charge par CTparental.",
-        "Search engines whose SafeSearch feature does not exist or is not yet supported.",
-        "Buscadores cuya función SafeSearch no existe o aún no es compatible.",
-        "Motori di ricerca la cui funzione SafeSearch non esiste o non è ancora supportata.",
+        "Moteurs de recherche dont la recherche sécurisée ne peut pas être imposée (Startpage, Yandex, Yahoo…), et Dailymotion.",
+        "Search engines whose safe search cannot be enforced (Startpage, Yandex, Yahoo…), and Dailymotion.",
+        "Buscadores cuya búsqueda segura no se puede imponer (Startpage, Yandex, Yahoo…), y Dailymotion.",
+        "Motori di ricerca la cui ricerca sicura non può essere imposta (Startpage, Yandex, Yahoo…), e Dailymotion.",
     ),
     k(
         "cryptojacking",

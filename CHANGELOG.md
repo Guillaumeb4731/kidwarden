@@ -11,6 +11,9 @@ Changes that matter to users. Every version is on the
 - Fixed: the `adult` category now blocks every `.adult`, `.porn`, `.sex` and `.xxx` site, as
   the Toulouse list asks. Only the sites listed by name were blocked.
 - Fixed: a few listed names with a misplaced hyphen were ignored.
+- The `adultsearchengine` category now covers more search engines, such as Startpage, Mojeek,
+  Dogpile and all Yandex addresses.
+- Fixed: safe search could be avoided through other DuckDuckGo, Bing and Google addresses.
 
 ## 0.1.0-rc.14 (2027-01-01)
 

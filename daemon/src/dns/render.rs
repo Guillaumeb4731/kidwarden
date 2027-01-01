@@ -93,6 +93,10 @@ pub fn cloaking(s: &SafeSearch) -> String {
     ));
     if s.google {
         out.push_str("www.google.* forcesafesearch.google.com\n");
+        // mêmes pages de résultats, sans renvoi vers www
+        for n in ["ipv4.google.com", "ipv6.google.com"] {
+            out.push_str(&format!("={n} forcesafesearch.google.com\n"));
+        }
     }
     if s.youtube {
         for n in [
@@ -113,7 +117,14 @@ pub fn cloaking(s: &SafeSearch) -> String {
         }
     }
     if s.duckduckgo {
-        for n in ["duckduckgo.com", "www.duckduckgo.com"] {
+        // « html » et « lite » : rien ne montre que la version sûre y est imposée, donc bloqués
+        // par adultsearchengine
+        for n in [
+            "duckduckgo.com",
+            "www.duckduckgo.com",
+            "noai.duckduckgo.com",
+            "start.duckduckgo.com",
+        ] {
             out.push_str(&format!("={n} safe.duckduckgo.com\n"));
         }
     }

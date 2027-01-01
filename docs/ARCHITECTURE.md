@@ -101,7 +101,12 @@ préparation faite par `adapt`.
 - **Catégories livrées avec KidWarden** : `adultsearchengine`, `kidwarden_pub` et
   `kidwarden_systeme` sont intégrées au binaire. Jusqu'à la 0.1.0-rc.6, les deux
   dernières s'appelaient `ctparental` et `wctparental` : le démon convertit la
-  configuration et les listes déjà téléchargées.
+  configuration et les listes déjà téléchargées. Quand une nouvelle version change ces
+  catégories, le démon les met à jour à son démarrage, sans réseau.
+- **`adultsearchengine`** : moteurs dont la recherche sécurisée ne peut pas être imposée
+  par le DNS. S'y ajoutent des adresses secondaires de moteurs sûrs : `html` et `lite` de
+  DuckDuckGo, `www2` et `www4` de Bing. La liste n'est pas exhaustive, surtout pour les
+  instances de SearXNG, qui sont nombreuses et changent souvent.
 - **Tri des lignes** : chaque ligne devient un nom de domaine (`domains`), une
   adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide ou sans
   point, sous-domaines blogspot). Cinq règles ajoutées avec la catégorie `adult`
