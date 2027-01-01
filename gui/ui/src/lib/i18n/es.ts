@@ -133,7 +133,7 @@ export const es: Messages = {
     allowed: "Siempre permitidos",
     allowedText: "Permitidos aunque estén en una categoría bloqueada, o en modo lista blanca.",
     blockedAddresses: "Direcciones bloqueadas",
-    blockedAddressesText: "Bloqueadas para todas las cuentas del ordenador, incluidos los administradores. Una dirección IP o una red (203.0.113.0/24) por línea.",
+    blockedAddressesText: "Bloqueadas para las cuentas filtradas, aunque estén en las direcciones permitidas. Una dirección IP o una red (203.0.113.0/24) por línea.",
     addresses: "Direcciones permitidas",
     addressesText: "Accesibles aunque estén en una categoría bloqueada o con la lista blanca estricta, como la impresora o el servidor de casa. Una dirección IP o una red (192.168.1.0/24) por línea.",
   },

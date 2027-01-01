@@ -153,8 +153,8 @@ pub struct Filtering {
     /// liste blanche stricte (serveur ou imprimante de la maison) : « 192.168.1.20 »,
     /// « 192.168.1.0/24 », « 2001:db8::/32 ».
     pub allowed_addresses: Vec<String>,
-    /// Adresses et réseaux bloqués pour tous les comptes, privilégiés et root compris.
-    /// Ils l'emportent sur `allowed_addresses`.
+    /// Adresses et réseaux bloqués pour les comptes filtrés. Ils l'emportent sur
+    /// `allowed_addresses`.
     pub blocked_addresses: Vec<String>,
 }
 

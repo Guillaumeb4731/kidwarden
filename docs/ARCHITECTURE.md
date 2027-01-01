@@ -156,8 +156,8 @@ seule table, `inet kidwarden`, d'un bloc (`nft -f -`, une transaction). Il la re
 quand le filtrage est désactivé.
 
 - **Comptes filtrés** : tous les comptes humains (uid entre `UID_MIN` et `UID_MAX`,
-  avec un dossier personnel), sauf les privilégiés. Un compte suit son réglage
-  `privileged` ; sans réglage, un administrateur (`wheel`, `sudo`, `admin`) est privilégié
+  avec un dossier personnel) et ceux d'un annuaire, sauf les privilégiés. Un compte suit
+  son réglage `privileged` ; sans réglage, un administrateur (`wheel`, `sudo`, `admin`) est privilégié
   tant qu'il a ses droits, relus à chaque passage. Root et les services système ne sont
   jamais filtrés.
 - **Pour ces comptes** :
@@ -172,15 +172,28 @@ quand le filtrage est désactivé.
     Les adresses de la boucle locale sont toujours écartées. Celles de
     `allowed_addresses` restent joignables, sauf vers le port 853. Cela n'ouvre que
     l'adresse : le nom d'un site bloqué le reste.
-- **Adresses bloquées** (`blocked_addresses`) : rejetées en sortie et ignorées en
-  entrée pour tous les comptes, privilégiés, root et services compris, tant que le
-  filtrage est activé. Elles l'emportent sur les adresses permises : on peut permettre
-  un réseau et y bloquer un appareil. Le fichier équivalent du shell ne servait
-  qu'avec le pare-feu complet `IPRULES`.
+- **Adresses bloquées** (`blocked_addresses`) : rejetées en sortie pour les comptes
+  filtrés, tant que le filtrage est activé. Elles l'emportent sur les adresses permises :
+  on peut permettre un réseau et y bloquer un appareil. Jusqu'à la 0.1.0-rc.7, elles
+  l'étaient pour tous les comptes, root compris.
+- **Étendue des règles** (`daemon/src/accounts.rs`, `core/src/users.rs`) : les règles portent
+  sur des plages d'uid. Tout uid de compte humain est filtré, même inconnu : un compte
+  d'annuaire ou tout juste créé l'est dès sa première connexion. En sont retirés :
+  - les comptes privilégiés, et leurs uid subordonnés (`/etc/subuid`, conteneurs). Ceux
+    d'un compte filtré restent filtrés : sinon `unshare` ou `podman` suffirait pour
+    échapper aux règles ;
+  - les comptes de `/etc/passwd` sans dossier personnel, et les plages que systemd réserve
+    aux services et aux écrans de connexion.
+
+  Le compte invité de LightDM a un uid de compte système : il est reconnu à son nom
+  `guest-…` et à son dossier dans `/tmp`. Les comptes d'annuaire sont demandés un par un à
+  `getent` (sessions ouvertes, propriétaires des dossiers de `/home`, comptes de la
+  configuration, membres de `wheel`, `sudo` et `admin`), sans lister l'annuaire ; leurs
+  groupes viennent de `getent initgroups`.
 - **Quand** : comme pour le résolveur, toutes les 60 s et après chaque changement.
   Les règles ne sont rechargées que si la configuration, les listes ou les comptes
-  ont changé. Un nouveau compte est donc filtré dans la minute. Une table supprimée
-  à la main est remise.
+  ont changé. Un changement de `/etc/passwd`, `/etc/group` ou `/etc/subuid`, ou une ouverture de
+  session, est vu en une seconde. Une table supprimée à la main est remise.
 - **Démarrage de la machine** : le démon enregistre les règles chargées dans
   `/var/lib/kidwarden/firewall.nft`, et `kidwarden-firewall.service` les recharge avant
   le réseau, comme `CTparentalfirewall.service`. Le démon démarre plus tard et les

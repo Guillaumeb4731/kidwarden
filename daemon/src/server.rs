@@ -1,20 +1,20 @@
 //! Une connexion cliente : lecture des requêtes ligne par ligne, autorisation,
 //! réponses.
 
+use crate::accounts;
 use crate::dns::Dns;
 use crate::lists::Lists;
 use crate::polkit::{self, Outcome, Subject};
 use crate::store::Store;
 use crate::texts as t;
+use kidwarden_core::POLKIT_ACTION;
 use kidwarden_core::catalog::{self, CATALOG};
 use kidwarden_core::config::{Config, Context, DEFAULT_BLACKLIST, Issue};
 use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{
-    Category, ErrorCode, MAX_LINE, PROTOCOL_VERSION, Request, Response, Status, SystemUser,
+    Category, ErrorCode, MAX_LINE, PROTOCOL_VERSION, Request, Response, Status,
 };
-use kidwarden_core::{POLKIT_ACTION, users};
 use std::collections::BTreeSet;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -144,10 +144,13 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
             }
             Response::Lists(shared.lists.status())
         }
-        Request::ListUsers => match system_users() {
-            Ok(users) => Response::Users { users },
-            Err(e) => error(ErrorCode::Internal, e),
-        },
+        Request::ListUsers => {
+            let config = shared.store.lock().await.config().clone();
+            match accounts::read(&config) {
+                Ok(a) => Response::Users { users: a.users },
+                Err(e) => error(ErrorCode::Internal, e),
+            }
+        }
         Request::GetConfig => {
             let mut store = shared.store.lock().await;
             store.refresh();
@@ -238,8 +241,9 @@ fn check(config: &mut Config, current: &Config, lists: &Lists) -> Result<(), Res
     }
     let mut known: BTreeSet<String> = current.users.keys().cloned().collect();
     known.extend(
-        system_users()
+        accounts::read(current)
             .map_err(|e| error(ErrorCode::Internal, e))?
+            .users
             .into_iter()
             .map(|u| u.name),
     );
@@ -291,13 +295,4 @@ fn catalog(lists: &Lists) -> Vec<Category> {
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
-}
-
-pub fn system_users() -> Result<Vec<SystemUser>, Text> {
-    let passwd = std::fs::read_to_string("/etc/passwd").map_err(|e| Text::ctx("/etc/passwd", e))?;
-    let defs = std::fs::read_to_string("/etc/login.defs").unwrap_or_default();
-    let group = std::fs::read_to_string("/etc/group").map_err(|e| Text::ctx("/etc/group", e))?;
-    Ok(users::human_users(&passwd, &group, &defs, |h| {
-        Path::new(h).is_dir()
-    }))
 }

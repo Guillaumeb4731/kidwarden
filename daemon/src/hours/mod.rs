@@ -89,6 +89,9 @@ struct Account {
     name: String,
     uid: u32,
     gid: u32,
+    /// Dans /etc/passwd : son mot de passe peut être verrouillé. Sinon (annuaire), ses
+    /// sessions sont seulement fermées, à chaque minute.
+    local: bool,
     day: DayLimits,
 }
 
@@ -114,17 +117,6 @@ struct State {
     /// Dernier avertissement donné, par compte et par sorte.
     warned: BTreeMap<(String, &'static str), u16>,
     web_blocked: Vec<u32>,
-}
-
-/// gid principal de chaque compte (/etc/passwd).
-fn gids(passwd: &str) -> BTreeMap<String, u32> {
-    passwd
-        .lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split(':').collect();
-            Some((f.first()?.to_string(), f.get(3)?.parse().ok()?))
-        })
-        .collect()
 }
 
 impl Hours {
@@ -211,20 +203,22 @@ impl Hours {
         if !config.time_limits.enabled {
             return Ok(Vec::new());
         }
-        let passwd = fs::read_to_string("/etc/passwd").map_err(|e| Text::ctx("/etc/passwd", e))?;
-        let gids = gids(&passwd);
-        let local = system::local_now();
-        Ok(crate::server::system_users()?
-            .into_iter()
+        let accounts = crate::accounts::read(config)?;
+        let now = system::local_now();
+        Ok(accounts
+            .users
+            .iter()
             // un administrateur n'est jamais limité : il ne doit pas pouvoir s'enfermer dehors
             .filter(|u| !u.admin)
             .filter_map(|u| {
                 let c = config.users.get(&u.name).filter(|c| c.time_limits)?;
+                let (gid, local) = accounts.primary_gid(&u.name)?;
                 Some(Account {
-                    gid: *gids.get(&u.name)?,
-                    day: c.schedule.day(local.weekday).clone(),
+                    gid,
+                    local,
+                    day: c.schedule.day(now.weekday).clone(),
                     uid: u.uid,
-                    name: u.name,
+                    name: u.name.clone(),
                 })
             })
             .collect())
@@ -291,7 +285,7 @@ impl Hours {
                         actions.push(Action::Unlock(a.name.clone()));
                     }
                 } else {
-                    if !st.saved.locked.contains(&a.name) {
+                    if a.local && !st.saved.locked.contains(&a.name) {
                         actions.push(Action::Lock(a.name.clone()));
                     }
                     if session {
@@ -493,12 +487,5 @@ mod tests {
             t::web_time_left(1).it,
             "Ti restano 1 minuto di navigazione."
         );
-    }
-
-    #[test]
-    fn groupes_principaux() {
-        let g = gids("enfant:x:1001:1001::/home/enfant:/bin/bash\nbad\n");
-        assert_eq!(g.get("enfant"), Some(&1001));
-        assert_eq!(g.len(), 1);
     }
 }

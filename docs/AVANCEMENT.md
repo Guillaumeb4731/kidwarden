@@ -30,6 +30,11 @@ Détail des essais :
 - **Comptes privilégiés** (Fedora et Ubuntu, mise à jour depuis la rc.4) : anciens réglages
   convertis, administrateurs exemptés, filtrés de nouveau quand ils perdent leurs droits ou
   sur un choix fait dans l'interface ; un administrateur « limité » n'est pas verrouillé.
+- **Comptes filtrés par défaut** (Fedora et Ubuntu) : compte tout juste créé, uid inconnu et
+  conteneurs d'un compte filtré bloqués aussitôt ; ceux d'un administrateur, root et les
+  services passent. Compte invité créé par le script de LightDM (Ubuntu) filtré en une à deux
+  secondes. Comptes systemd-homed (Fedora) : l'administrateur est exempté, l'autre est filtré
+  et sa session fermée à la fin de son temps.
 - **Démarrage** (Fedora et Ubuntu) : dix essais par seconde sous des comptes filtrés dès
   l'arrivée du réseau, aucun ne passe ; pareil en liste blanche stricte, sans résolveur et
   sans démon. Rien n'est chargé quand le filtrage est désactivé.
@@ -48,7 +53,7 @@ Détail des essais :
   (sauf root), adresse refermée quand le site est retiré, accès retrouvé après un
   redémarrage du démon et refus maintenu quand il est arrêté. Sur CachyOS, Firefox affiche
   Wikipédia avec ses images.
-- **Adresses** : adresse bloquée refusée à tous les comptes, root compris ; adresse permise
+- **Adresses** : adresse bloquée refusée aux comptes filtrés seulement ; adresse permise
   joignable malgré sa catégorie ; serveur du réseau local non décompté, et joignable une
   fois le temps web épuisé.
 - **Paquets** (Fedora et Ubuntu, machines neuves) : service démarré, `resolve` retiré,
@@ -63,6 +68,7 @@ changement.
 ## Pas encore vérifié
 
 - Debian, Linux Mint et le bureau Cinnamon ;
+- les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
 - une navigation longue en liste blanche stricte.
 
@@ -73,7 +79,8 @@ Fonctions de CTparental encore absentes :
 | Fonction | Option de CTparental | Remarque |
 |---|---|---|
 | Export et import des réglages dans l'interface | `-exp`, `-imp` | possible [en ligne de commande](CONFIGURATION.md#sauvegarder-et-restaurer) |
-| Journaux du pare-feu et des sessions sur un an | `-logon` | |
-| Pare-feu complet, tout fermé sauf quelques ports | `IPRULES` | |
-| Synchronisation entre un serveur et des postes | `-srvon`, `-syncon`, `-csync` | |
-| Mot de passe de GRUB | `-grubPon` | dépend du chargeur de démarrage |
+| Mot de passe de GRUB | `-grubPon` | plus tard : un message conseillant de protéger le chargeur de démarrage et le BIOS, l'un sans l'autre ne servant à rien |
+
+Volontairement non repris : le pare-feu complet (`IPRULES`), qui sort du contrôle parental,
+les journaux du pare-feu et des sessions sur un an (`-logon`), et la synchronisation entre un
+serveur et des postes (`-srvon`, `-syncon`, `-csync`), sans besoin connu pour l'instant.

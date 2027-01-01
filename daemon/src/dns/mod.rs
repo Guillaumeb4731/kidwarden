@@ -87,6 +87,13 @@ fn fingerprint(config: &Config, index: &Index, gen_dir: &Path, net: Net) -> Stri
         .collect()
 }
 
+/// Attend que les comptes de la machine ne soient plus ceux de `seen`.
+async fn accounts_changed(seen: crate::accounts::Stamp) {
+    while crate::accounts::stamp() == seen {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
 /// dnscrypt-proxy est-il installé ? (le service le cherche dans ces dossiers)
 fn installed() -> bool {
     ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin"]
@@ -141,12 +148,15 @@ impl Dns {
         let config = shared.store.lock().await.config().clone();
         shared.hours.restore(&config);
         loop {
+            let accounts = crate::accounts::stamp();
             self.apply(&shared).await;
             tokio::select! {
                 _ = self.kick.notified() => {
                     // regrouper les demandes rapprochées
                     tokio::time::sleep(Duration::from_millis(500)).await;
                 }
+                // l'invité, et un administrateur qui perd ses droits, sont filtrés aussitôt
+                _ = accounts_changed(accounts) => {}
                 _ = tokio::time::sleep(TICK) => {}
             }
         }

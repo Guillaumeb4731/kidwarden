@@ -134,7 +134,7 @@ export const fr = {
     allowed: "Toujours permis",
     allowedText: "Permis même s'ils sont dans une catégorie bloquée, ou en mode liste blanche.",
     blockedAddresses: "Adresses bloquées",
-    blockedAddressesText: "Bloquées pour tous les comptes de l'ordinateur, administrateurs compris. Une adresse IP ou un réseau (203.0.113.0/24) par ligne.",
+    blockedAddressesText: "Bloquées pour les comptes filtrés, même si elles sont dans les adresses permises. Une adresse IP ou un réseau (203.0.113.0/24) par ligne.",
     addresses: "Adresses permises",
     addressesText: "Joignables même dans une catégorie bloquée ou en liste blanche stricte, par exemple l'imprimante ou le serveur de la maison. Une adresse IP ou un réseau (192.168.1.0/24) par ligne.",
   },

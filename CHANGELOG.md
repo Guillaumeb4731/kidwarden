@@ -3,6 +3,15 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## 0.1.0-rc.8 (2027-01-01)
+
+- Blocked addresses now apply to filtered accounts only, no longer to administrators and
+  the whole system.
+- The guest account and accounts from a directory (LDAP, Active Directory, systemd-homed)
+  are filtered by default.
+- Fixed a way around the filter: programs run by a filtered account under its subordinate
+  user IDs (containers, `unshare`) were not filtered.
+
 ## 0.1.0-rc.7 (2027-01-01)
 
 - The built-in categories `ctparental` and `wctparental` are now called `kidwarden_pub`
