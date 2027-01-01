@@ -298,12 +298,24 @@ impl Hours {
         if !self.managed {
             return;
         }
+        // une session ouverte hors horaires est refermée sans attendre la minute suivante
+        let opened = Arc::new(Notify::new());
+        let signal = opened.clone();
+        tokio::spawn(async move {
+            if let Err(e) = system::watch_sessions(|| signal.notify_one()).await {
+                eprintln!("{}", e.context(t::hours()));
+            }
+        });
         tokio::time::sleep(Duration::from_secs(3)).await;
         loop {
             self.tick(&shared).await;
             tokio::select! {
                 _ = self.kick.notified() => {
                     tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                _ = opened.notified() => {
+                    // le temps que la session et l'écran de connexion se posent
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                 }
                 _ = tokio::time::sleep(system::until_next_minute()) => {}
             }

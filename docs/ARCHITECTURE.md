@@ -316,12 +316,16 @@ activé, aux comptes qui ont `time_limits = true`, sauf aux administrateurs. Cha
   les réseaux locaux. Les compteurs sont dans `/var/lib/kidwarden/hours.json` et repartent de
   zéro à minuit, heure locale.
 - **Hors des plages, ou temps de session épuisé** : le compte est verrouillé
-  (`usermod -L -e 1`) et ses sessions sont fermées (logind `TerminateUser`).
+  (`usermod -L -e 1`) et ses sessions sont fermées, dès
+  leur ouverture si elle a lieu hors horaires (signal `SessionNew` de logind).
+  - Fermeture : les programmes du compte reçoivent SIGTERM, puis SIGKILL après 5 secondes ;
+    `TerminateUser` de logind ne passe qu'ensuite, pour ce qui reste. Utilisé seul, il
+    arrête aussi l'auxiliaire de SDDM, qui laisse alors un écran noir, sans connexion
+    possible.
   - `-L` verrouille le mot de passe, `-e 1` fait expirer le compte : sans cela, un compte
     sans mot de passe (groupe `nopasswdlogin` de Linux Mint) ou en connexion automatique
-    pourrait rouvrir une session. Exception : un compte en connexion automatique avec GDM,
-    SDDM ou Plasma Login n'expire pas, car GDM n'affiche alors plus d'écran de connexion,
-    pour personne. Au démarrage hors horaires, sa session s'ouvre donc quelques secondes
+    pourrait rouvrir une session. Exception : un compte en connexion automatique avec GDM
+    n'expire pas, car GDM n'affiche alors plus d'écran de connexion, pour personne. Au démarrage hors horaires, sa session s'ouvre donc quelques secondes
     avant d'être fermée. La date d'expiration d'origine est notée dans
     `hours.json` avant le verrouillage, et rendue ensuite.
   - Le verrouillage remplace pam_time : plus de fichiers PAM à modifier selon la

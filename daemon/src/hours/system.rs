@@ -6,11 +6,14 @@ use crate::texts as t;
 use kidwarden_core::i18n::{Lang, Text};
 use kidwarden_core::schedule::Time;
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::poll_fn;
 use std::net::IpAddr;
 use std::path::Path;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use zbus::export::futures_core::Stream;
 use zbus::zvariant::OwnedObjectPath;
 
 /// L'heure locale (fuseau de /etc/localtime).
@@ -67,6 +70,8 @@ pub fn until_next_minute() -> Duration {
 trait LoginManager {
     fn list_users(&self) -> zbus::Result<Vec<(u32, String, OwnedObjectPath)>>;
     fn terminate_user(&self, uid: u32) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn session_new(&self, id: String, path: OwnedObjectPath) -> zbus::Result<()>;
 }
 
 #[zbus::proxy(
@@ -103,15 +108,91 @@ pub async fn logged_in() -> Result<BTreeSet<u32>, Text> {
     Ok(out)
 }
 
-/// Ferme toutes les sessions d'un compte et arrête ses processus.
-pub async fn terminate(uid: u32) -> Result<(), Text> {
+/// Appelle `opened` à chaque session ouverte, de n'importe quel compte. Ne revient qu'en
+/// cas d'échec : la vérification de chaque minute reste là.
+pub async fn watch_sessions(opened: impl Fn()) -> Result<(), Text> {
     let bus = crate::polkit::bus().await?;
-    LoginManagerProxy::new(bus)
+    let m = LoginManagerProxy::new(bus).await.map_err(err)?;
+    let mut new = m.receive_session_new().await.map_err(err)?;
+    while poll_fn(|cx| Pin::new(&mut new).poll_next(cx))
         .await
-        .map_err(err)?
-        .terminate_user(uid)
-        .await
-        .map_err(err)
+        .is_some()
+    {
+        opened();
+    }
+    Ok(())
+}
+
+/// uid réel d'un processus vivant, d'après /proc/PID/status.
+fn running_uid(status: &str) -> Option<u32> {
+    let field = |name: &str| status.lines().find_map(|l| l.strip_prefix(name));
+    if field("State:")?.trim_start().starts_with(['Z', 'X']) {
+        return None;
+    }
+    field("Uid:")?.split_whitespace().next()?.parse().ok()
+}
+
+/// Processus lancés par un compte.
+fn processes(uid: u32) -> Vec<i32> {
+    let Ok(dir) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    dir.flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+        .filter(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/status"))
+                .is_ok_and(|s| running_uid(&s) == Some(uid))
+        })
+        .collect()
+}
+
+/// Ferme toutes les sessions d'un compte et arrête ses processus.
+///
+/// Ses propres processus d'abord : l'écran de connexion voit la session finir et revient.
+/// logind seul (`TerminateUser`) arrête aussi l'auxiliaire root de l'écran de connexion ;
+/// SDDM le croit alors planté et laisse un écran noir, sans connexion possible. Il ne
+/// passe donc qu'ensuite, pour ce qui reste (console, ssh, conteneurs).
+pub async fn terminate(uid: u32) -> Result<(), Text> {
+    const STEP: Duration = Duration::from_millis(200);
+    /// Étapes laissées aux programmes pour finir, puis avant de passer à logind.
+    const ASK: u32 = 25;
+    const GIVE_UP: u32 = 40;
+    if uid == 0 {
+        return Ok(());
+    }
+    let mut asked = BTreeSet::new();
+    for step in 0..GIVE_UP {
+        let running = processes(uid);
+        if running.is_empty() && !logged_in().await?.contains(&uid) {
+            break;
+        }
+        for pid in running {
+            let signal = if step >= ASK {
+                libc::SIGKILL
+            } else if asked.insert(pid) {
+                libc::SIGTERM
+            } else {
+                continue;
+            };
+            // SAFETY : appel système sans pointeur ; un processus déjà fini est une erreur
+            // sans conséquence.
+            unsafe { libc::kill(pid, signal) };
+        }
+        tokio::time::sleep(STEP).await;
+    }
+    // l'auxiliaire de l'écran de connexion finit juste après la session
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let bus = crate::polkit::bus().await?;
+    let m = LoginManagerProxy::new(bus).await.map_err(err)?;
+    match m.terminate_user(uid).await {
+        // plus rien à fermer
+        Err(zbus::Error::MethodError(name, _, _))
+            if name.as_str() == "org.freedesktop.login1.NoSuchUser" =>
+        {
+            Ok(())
+        }
+        r => r.map_err(err),
+    }
 }
 
 /// Lit une ligne de /proc/net/{tcp,tcp6,udp,udp6} : (uid, adresse distante, port
@@ -189,72 +270,46 @@ pub fn current_expiry(name: &str) -> Result<String, Text> {
         .map_err(|e| Text::ctx(SHADOW, e))
 }
 
-/// Écrans de connexion à qui il ne faut pas donner un compte expiré en connexion
-/// automatique. GDM reste alors sur l'écran de démarrage et plus personne ne peut se
-/// connecter (essayé sur Fedora et Ubuntu) ; SDDM et Plasma Login n'ont pas été essayés.
-/// LightDM n'y est pas : il affiche l'écran de connexion (essayé sur Linux Mint).
-const AUTOLOGIN: [&str; 7] = [
+/// Réglages de GDM. Avec un compte expiré en connexion automatique, il reste sur l'écran
+/// de démarrage et plus personne ne peut se connecter (Fedora, Ubuntu). LightDM, SDDM et
+/// Plasma Login affichent l'écran de connexion (Linux Mint, CachyOS).
+const GDM: [&str; 3] = [
     "/etc/gdm/custom.conf",
     "/etc/gdm3/custom.conf",
     "/etc/gdm3/daemon.conf",
-    "/etc/sddm.conf",
-    "/etc/sddm.conf.d",
-    "/etc/plasmalogin.conf",
-    "/etc/plasmalogin.conf.d",
 ];
 
 /// Comptes en connexion automatique dans un de ces fichiers.
 fn autologin_names(conf: &str) -> BTreeSet<String> {
-    let mut names = BTreeMap::new();
-    let mut disabled = BTreeSet::new();
-    let mut section = String::new();
-    for line in conf.lines().map(str::trim) {
-        if line.starts_with('[') {
-            section = line.to_ascii_lowercase();
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let (key, value) = (key.trim(), value.trim());
-        match key {
-            "AutomaticLogin" | "TimedLogin" => {
-                names.insert(key.to_owned(), value.to_owned());
-            }
-            "User" if section == "[autologin]" => {
-                names.insert(key.to_owned(), value.to_owned());
-            }
-            "AutomaticLoginEnable" | "TimedLoginEnable"
-                if matches!(value.to_ascii_lowercase().as_str(), "false" | "0") =>
-            {
-                disabled.insert(key.trim_end_matches("Enable").to_owned());
-            }
-            _ => {}
-        }
-    }
-    names.retain(|key, _| !disabled.contains(key));
-    names.into_values().collect()
+    let value = |wanted: &str| {
+        conf.lines()
+            .filter_map(|l| l.split_once('='))
+            .filter(|(key, _)| key.trim() == wanted)
+            .map(|(_, v)| v.trim().to_owned())
+            .next_back()
+    };
+    ["AutomaticLogin", "TimedLogin"]
+        .into_iter()
+        .filter(|key| {
+            // réglage coupé dans les paramètres de GNOME : le nom reste
+            !value(&format!("{key}Enable"))
+                .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "false" | "0"))
+        })
+        .filter_map(value)
+        .collect()
 }
 
 /// Comptes que le verrouillage ne doit pas faire expirer.
 pub fn never_expire() -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for path in AUTOLOGIN {
-        let files = match std::fs::read_dir(path) {
-            Ok(dir) => dir.flatten().map(|e| e.path()).collect(),
-            Err(_) => vec![path.into()],
-        };
-        for f in files {
-            out.extend(autologin_names(
-                &std::fs::read_to_string(f).unwrap_or_default(),
-            ));
-        }
-    }
-    out
+    GDM.iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|conf| autologin_names(&conf))
+        .collect()
 }
 
 /// Verrouille : le mot de passe (`-L`) et le compte lui-même, qu'on fait expirer. Sans
 /// cela, une connexion sans mot de passe (groupe nopasswdlogin de Linux Mint, connexion
-/// automatique de LightDM, clé ssh) resterait possible.
+/// automatique, clé ssh) resterait possible.
 pub fn lock_args(name: &str, expire: bool) -> Vec<String> {
     let args: &[&str] = if expire {
         &["-L", "-e", EXPIRED, "--", name]
@@ -459,10 +514,22 @@ mod tests {
         let names = |s: &str| autologin_names(s).into_iter().collect::<Vec<_>>();
         let gdm = "[daemon]\n# AutomaticLogin=autre\nAutomaticLoginEnable=True\nAutomaticLogin = enfant\n";
         assert_eq!(names(gdm), ["enfant"]);
-        // réglage coupé dans les paramètres de GNOME : le nom reste
         assert!(names(&gdm.replace("True", "False")).is_empty());
-        assert_eq!(names("[Autologin]\nUser=ado\nSession=plasma\n"), ["ado"]);
-        assert!(names("[Users]\nUser=ado\n").is_empty());
+        assert!(names("[daemon]\n").is_empty());
+    }
+
+    #[test]
+    fn processus() {
+        let status = "Name:\tbash\nState:\tS (sleeping)\nPid:\t7\nUid:\t1001\t0\t0\t0\n";
+        assert_eq!(running_uid(status), Some(1001));
+        assert_eq!(
+            running_uid(&status.replace("S (sleeping)", "Z (zombie)")),
+            None
+        );
+        assert_eq!(running_uid(""), None);
+        // SAFETY : sans effet de bord
+        let uid = unsafe { libc::getuid() };
+        assert!(processes(uid).contains(&(std::process::id() as i32)));
     }
 
     #[test]

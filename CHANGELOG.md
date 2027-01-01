@@ -3,6 +3,15 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## 0.1.0-rc.13 (2027-01-01)
+
+- Fixed: with the SDDM login screen (KDE), the screen stayed black after time limits closed a
+  session, and nobody could log in until the computer was restarted.
+- A session opened outside the allowed hours is now closed within a few seconds, instead of
+  up to a minute.
+- Accounts with automatic login under KDE are now refused outside the allowed hours. Under
+  GNOME, they are still logged in for a few seconds when the computer starts.
+
 ## 0.1.0-rc.12 (2027-01-01)
 
 - Fixed: outside the allowed hours, an account without a password (as Linux Mint allows)
