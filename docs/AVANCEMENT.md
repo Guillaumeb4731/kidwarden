@@ -9,18 +9,18 @@ Retour au [README](../README.fr.md).
 Ces essais ont eu lieu dans des machines virtuelles, au fil des préversions : ils n'ont pas
 tous été refaits à chaque version. Une case vide veut dire « non vérifié ».
 
-| | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) | Linux Mint 22.3 (Cinnamon) |
-|---|:---:|:---:|:---:|:---:|
-| Installation des paquets | ✓ | ✓ | ✓ | ✓ |
-| Désinstallation des paquets | ✓ | ✓ | conteneur Arch | ✓ |
-| Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) | ✓ |
-| Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | | ✓ (Firefox) |
-| Temps web : décompte et coupure | ✓ | ✓ | ✓ | ✓ |
-| Horaires : verrouillage et fermeture de session | ✓ | ✓ | ✓ | ✓ |
-| Avertissements à l'écran | ✓ | ✓ | ✓ | ✓ |
-| Liste blanche stricte | ✓ | ✓ | ✓ | |
-| Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ | |
-| Traductions | ✓ | ✓ | | |
+| | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) | Linux Mint 22.3 (Cinnamon) | Debian 13 (Xfce) |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Installation des paquets | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Désinstallation des paquets | ✓ | ✓ | conteneur Arch | ✓ | ✓ |
+| Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) | ✓ | ✓ |
+| Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | ✓ (politiques) | ✓ (Firefox) | ✓ (Firefox ESR) |
+| Temps web : décompte et coupure | ✓ | ✓ | ✓ | ✓ | |
+| Horaires : verrouillage et fermeture de session | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Avertissements à l'écran | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Liste blanche stricte | ✓ | ✓ | ✓ | | |
+| Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ | | |
+| Traductions | ✓ | ✓ | | | |
 
 Détail des essais :
 
@@ -52,6 +52,10 @@ Détail des essais :
   refusée.
 - **Linux Mint** : mise à jour depuis la rc.4, interface ouverte depuis le menu avec le mot de
   passe d'un administrateur, export des réglages, « Mon temps restant ».
+- **Debian** (rc.14, paquets publiés, Xfce et LightDM) : interface ouverte depuis la liste des
+  applications, réglages enregistrés et exportés, « Mon temps restant », session fermée en
+  neuf secondes malgré un programme qui refuse de s'arrêter, connexion refusée ensuite, purge
+  d'un compte verrouillé, réinstallation.
 - **Avertissements** : chacun remplace le précédent, deux de la même minute sont réunis,
   et un avertissement fermé n'empêche pas le suivant.
 - **Mon temps restant** (Fedora et Ubuntu, session GNOME d'un enfant) : notification affichée
@@ -59,7 +63,7 @@ Détail des essais :
   et `kidwardenctl hours` lui demande un mot de passe.
 - **Export et import** (Fedora et Ubuntu) : fichier écrit, relu et enregistré depuis la page
   « Sauvegarde » ; compte et catégorie inconnus ignorés, mauvais fichier refusé.
-- **Protection du démarrage** (Fedora, Ubuntu et Linux Mint) : étapes de la page
+- **Protection du démarrage** (Fedora, Ubuntu, Linux Mint et Debian) : étapes de la page
   [Protéger le démarrage](DEMARRAGE.md) suivies telles quelles ; démarrage normal sans mot de
   passe, modification refusée sans lui, retour en arrière.
 - **Navigateurs** (Fedora : Firefox 162, Chromium 159 ; Ubuntu : snaps de Firefox 154 et
@@ -91,11 +95,10 @@ changement.
 
 ## Pas encore vérifié
 
-- Debian ;
 - les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
 - une navigation longue en liste blanche stricte ;
-- la protection du démarrage ailleurs que sur Fedora, Ubuntu et Linux Mint.
+- la protection du démarrage ailleurs que sur Fedora, Ubuntu, Linux Mint et Debian.
 
 ## À faire
 

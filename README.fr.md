@@ -51,9 +51,9 @@ la commande correspondante dans le dossier de téléchargement :
 | Fedora | `sudo dnf install ./kidwarden*.x86_64.rpm` |
 | Arch, CachyOS | `sudo pacman -U ./kidwarden*.pkg.tar.zst` |
 
-Testé sur Fedora 45 (GNOME), Ubuntu 26.04 (GNOME) et CachyOS (KDE Plasma). Les autres
-versions et distributions n'ont pas encore été essayées. Debian 12 n'est pas prise en
-charge : elle ne fournit pas `dnscrypt-proxy`.
+Testé sur Fedora 45 (GNOME), Ubuntu 26.04 (GNOME), Debian 13 (Xfce), Linux Mint 22.3
+(Cinnamon) et CachyOS (KDE Plasma). Les autres versions et distributions n'ont pas encore
+été essayées. Debian 12 n'est pas prise en charge : elle ne fournit pas `dnscrypt-proxy`.
 
 Pour vérifier vos téléchargements, placez le fichier `SHA256SUMS` de la même version
 dans le dossier et lancez `sha256sum -c --ignore-missing SHA256SUMS`.
