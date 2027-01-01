@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.15 (2027-01-01)
 
 - Fixed: adult Blogspot blogs were not blocked, although the filtering lists name millions
   of them. The `adult` category now blocks every Blogspot blog; add a blog to the always
