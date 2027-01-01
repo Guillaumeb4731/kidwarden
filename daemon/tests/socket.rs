@@ -307,3 +307,45 @@ async fn fichiers_du_resolveur() {
     ));
     wait("x.com\ny.com\nperso.fr\n").await;
 }
+
+/// Une catégorie disparue des listes ne bloque pas l'enregistrement des autres réglages.
+#[tokio::test]
+async fn categorie_disparue() {
+    let d = Daemon::start("categorie", true).await;
+    let text = std::fs::read_to_string(d.config_file()).unwrap();
+    let text = text.replacen("blacklist = [", "blacklist = [\n    \"ossi\",", 1);
+    std::fs::write(d.config_file(), text).unwrap();
+    let (mut c, _) = connect(&d.socket()).await;
+    let Response::Config {
+        mut config,
+        revision,
+    } = c.call(&Request::GetConfig).await.unwrap()
+    else {
+        panic!()
+    };
+    assert!(config.filtering.blacklist.contains(&"ossi".to_owned()));
+    config.updates.interval_days = 3;
+    let saved = c
+        .call(&Request::SetConfig {
+            config: config.clone(),
+            revision,
+        })
+        .await
+        .unwrap();
+    let Response::Saved { revision } = saved else {
+        panic!("{saved:?}")
+    };
+    // une autre catégorie inconnue reste refusée
+    config.filtering.blacklist.push("inconnue".into());
+    let refused = Request::CheckConfig {
+        config: config.clone(),
+    };
+    assert!(matches!(
+        c.call(&refused).await.unwrap(),
+        Response::Invalid { issues } if issues.len() == 1
+    ));
+    // une fois retirée, elle ne revient pas
+    config.filtering.blacklist = vec!["adult".into()];
+    let saved = c.call(&Request::SetConfig { config, revision }).await;
+    assert!(matches!(saved, Ok(Response::Saved { .. })));
+}

@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## 0.1.0-rc.6 (2027-01-01)
+
+- Fixed settings that could not be saved (“unknown category”) when a selected category no
+  longer exists in the lists. It is now shown, marked “not downloaded”, and can be unchecked.
+
 ## 0.1.0-rc.5 (2026-12-31)
 
 - The Toulouse filtering lists are now downloaded over HTTPS, with FTP as a fallback.
