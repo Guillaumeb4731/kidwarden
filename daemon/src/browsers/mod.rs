@@ -57,15 +57,6 @@ const UNREACHED: &[(&str, &str)] = &[
         "Chromium (Flatpak)",
     ),
     (
-        "var/lib/flatpak/app/com.google.Chrome",
-        "Google Chrome (Flatpak)",
-    ),
-    ("var/lib/flatpak/app/com.brave.Browser", "Brave (Flatpak)"),
-    (
-        "var/lib/flatpak/app/com.microsoft.Edge",
-        "Microsoft Edge (Flatpak)",
-    ),
-    (
         "var/lib/flatpak/app/io.gitlab.librewolf-community",
         "LibreWolf (Flatpak)",
     ),
@@ -351,6 +342,8 @@ mod tests {
             "usr/lib64/chromium-browser",
             "opt/google/chrome",
             "var/lib/flatpak/app/org.mozilla.firefox",
+            // atteint par /etc/opt/chrome : pas d'avertissement
+            "var/lib/flatpak/app/com.google.Chrome",
         ] {
             fs::create_dir_all(root.join(d)).unwrap();
         }
@@ -400,6 +393,7 @@ mod tests {
 
         // Chrome désinstallé : son fichier est retiré, avec les dossiers créés
         fs::remove_dir_all(root.join("opt/google/chrome")).unwrap();
+        fs::remove_dir_all(root.join("var/lib/flatpak/app/com.google.Chrome")).unwrap();
         fs::remove_dir_all(root.join("etc/opt/chrome")).ok();
         let s4 = sync(&dir, &root, Some(&config), 1_800_000_300);
         assert_eq!(s4.policies.len(), 2);

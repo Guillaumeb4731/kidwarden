@@ -259,15 +259,17 @@ désactivé. `kidwardend --remove-browsers` retire tout (désinstallation).
 - **Chromium, Google Chrome, Brave, Edge, snap Chromium** : un fichier
   `kidwarden.json` dans leur dossier `policies/managed` : `DnsOverHttpsMode` à
   `off`, `CACertificates` (l'autorité), `ForceGoogleSafeSearch` et
-  `ForceYouTubeRestrict`, en plus du résolveur.
+  `ForceYouTubeRestrict`, en plus du résolveur. Les Flatpak de Chrome, Brave et Edge
+  lisent le même fichier : ils ont accès au `/etc` du système et leur lanceur y reprend
+  les politiques à chaque démarrage.
 - **Détection** : un navigateur est pris en compte s'il est installé ou si son dossier
   de politiques existe. Le démon revérifie après chaque enregistrement et toutes les
   5 minutes : un navigateur installé ensuite est couvert, les fichiers d'un navigateur
   retiré sont supprimés, avec les dossiers que le démon avait créés.
-- **Hors d'atteinte** : les Flatpak (Firefox, Chromium, Chrome, Brave, Edge,
-  LibreWolf, Opera, Tor Browser), LibreWolf, Vivaldi et Opera ne lisent pas ces
-  politiques. Le démon les signale dans `kidwardenctl browsers` et dans l'interface.
-  Le pare-feu continue de rejeter le port 853 et les adresses des serveurs DoH connus.
+- **Hors d'atteinte** : les Flatpak de Firefox, Chromium, LibreWolf, Opera et Tor Browser,
+  ainsi que LibreWolf, Vivaldi et Opera, ne lisent pas ces politiques. Le démon les
+  signale dans `kidwardenctl browsers` et dans l'interface. Le pare-feu continue de
+  rejeter le port 853 et les adresses des serveurs DoH connus.
 - **Non repris** : l'import de l'autorité dans chaque profil par `certutil`
   (`FIREFOXCERTUTIL`, `CHROMIUMCERTUTIL`), qui posait problème avec le mot de passe
   principal de Firefox ; les politiques suffisent.

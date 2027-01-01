@@ -81,10 +81,10 @@ kidwardenctl status
 
 ## Limites connues
 
-- Les navigateurs Flatpak, LibreWolf, Vivaldi et Opera ne lisent pas les politiques
-  des navigateurs. KidWarden les signale. Le pare-feu renvoie toujours leurs requêtes
-  DNS ordinaires vers le filtre et, en mode liste noire, bloque les serveurs DNS sur
-  HTTPS connus.
+- LibreWolf, Vivaldi, Opera et les navigateurs Flatpak autres que Chrome, Brave et Edge
+  ne lisent pas les politiques des navigateurs. KidWarden signale ceux qu'il connaît. Le
+  pare-feu renvoie toujours leurs requêtes DNS ordinaires vers le filtre et, en mode
+  liste noire, bloque les serveurs DNS sur HTTPS connus.
 - Hors du mode liste blanche stricte, un site reste joignable directement par son
   adresse IP si cette adresse n'est pas bloquée.
 - KidWarden n'arrête pas une personne qui connaît le mot de passe d'un administrateur

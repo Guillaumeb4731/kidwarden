@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- Browser policies now also apply to the Flatpak versions of Chrome, Brave and Edge, which
+  were wrongly reported as out of reach.
+
 ## 0.1.0-rc.13 (2027-01-01)
 
 - Fixed: with the SDDM login screen (KDE), the screen stayed black after time limits closed a

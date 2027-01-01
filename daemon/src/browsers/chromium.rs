@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 pub const FILE: &str = "kidwarden.json";
 
 /// (dossier des politiques, dossiers et commandes qui signalent le navigateur).
+/// Les Flatpak de Chrome, Brave et Edge ont accès au /etc du système (`host-etc`) et
+/// leur lanceur y reprend les politiques ; celui de Chromium ne le fait pas.
 const BROWSERS: &[(&str, &[&str])] = &[
     (
         "etc/chromium/policies/managed",
@@ -25,9 +27,24 @@ const BROWSERS: &[(&str, &[&str])] = &[
         "etc/chromium-browser/policies/managed",
         &["snap/bin/chromium"],
     ),
-    ("etc/opt/chrome/policies/managed", &["opt/google/chrome"]),
-    ("etc/brave/policies/managed", &["opt/brave.com/brave"]),
-    ("etc/opt/edge/policies/managed", &["opt/microsoft/msedge"]),
+    (
+        "etc/opt/chrome/policies/managed",
+        &["opt/google/chrome", "var/lib/flatpak/app/com.google.Chrome"],
+    ),
+    (
+        "etc/brave/policies/managed",
+        &[
+            "opt/brave.com/brave",
+            "var/lib/flatpak/app/com.brave.Browser",
+        ],
+    ),
+    (
+        "etc/opt/edge/policies/managed",
+        &[
+            "opt/microsoft/msedge",
+            "var/lib/flatpak/app/com.microsoft.Edge",
+        ],
+    ),
 ];
 
 /// Dossiers de politiques des navigateurs installés (ou dont le dossier existe).
@@ -77,6 +94,30 @@ mod tests {
             [
                 root.join("etc/opt/chrome/policies/managed"),
                 root.join("etc/brave/policies/managed")
+            ]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn detection_flatpak() {
+        let root = std::env::temp_dir().join(format!("kidwarden-chrf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for app in [
+            "com.google.Chrome",
+            "com.brave.Browser",
+            "com.microsoft.Edge",
+            "org.chromium.Chromium",
+        ] {
+            std::fs::create_dir_all(root.join("var/lib/flatpak/app").join(app)).unwrap();
+        }
+        // pas Chromium : son Flatpak ne lit pas /etc/chromium
+        assert_eq!(
+            targets(&root),
+            [
+                root.join("etc/opt/chrome/policies/managed"),
+                root.join("etc/brave/policies/managed"),
+                root.join("etc/opt/edge/policies/managed")
             ]
         );
         std::fs::remove_dir_all(&root).unwrap();
