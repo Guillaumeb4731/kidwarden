@@ -34,6 +34,14 @@ const BLOCKED_FILE: &str = "blocked-names.txt";
 const ALLOWED_FILE: &str = "allowed-names.txt";
 const CLOAKING_FILE: &str = "cloaking-rules.txt";
 
+/// Règles ajoutées avec la catégorie `ADULT`, pour ce que le tri des listes écarte :
+/// - les blogs Blogspot, de tous les pays : les listes en nomment des millions ;
+/// - les extensions réservées aux adultes, que la liste de Toulouse bloque en entier.
+///
+/// Un site reste permis s'il est dans `allowed_domains`.
+const ADULT_RULES: &[&str] = &["*.blogspot.*", "*.adult", "*.porn", "*.sex", "*.xxx"];
+const ADULT: &str = "adult";
+
 /// Ce qui, du réseau, change la configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Net {
@@ -85,6 +93,10 @@ pub fn cloaking(s: &SafeSearch) -> String {
     ));
     if s.google {
         out.push_str("www.google.* forcesafesearch.google.com\n");
+        // mêmes pages de résultats, sans renvoi vers www
+        for n in ["ipv4.google.com", "ipv6.google.com"] {
+            out.push_str(&format!("={n} forcesafesearch.google.com\n"));
+        }
     }
     if s.youtube {
         for n in [
@@ -105,7 +117,14 @@ pub fn cloaking(s: &SafeSearch) -> String {
         }
     }
     if s.duckduckgo {
-        for n in ["duckduckgo.com", "www.duckduckgo.com"] {
+        // « html » et « lite » : rien ne montre que la version sûre y est imposée, donc bloqués
+        // par adultsearchengine
+        for n in [
+            "duckduckgo.com",
+            "www.duckduckgo.com",
+            "noai.duckduckgo.com",
+            "start.duckduckgo.com",
+        ] {
             out.push_str(&format!("={n} safe.duckduckgo.com\n"));
         }
     }
@@ -267,6 +286,12 @@ pub fn write_all(
                     &f.blocked_domains,
                     &mut w.missing,
                 )?;
+                if f.blacklist.iter().any(|c| c == ADULT) {
+                    for rule in ADULT_RULES {
+                        writeln!(o, "{rule}")?;
+                        w.blocked += 1;
+                    }
+                }
                 Ok(())
             })?;
             replace(dir, ALLOWED_FILE, |o| {
@@ -414,18 +439,26 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
         config.filtering.blocked_domains = vec!["perso.fr".into()];
         config.filtering.allowed_domains = vec!["ok.fr".into()];
         let w = write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
-        assert_eq!(w.blocked, 3);
+        assert_eq!(w.blocked, 8);
         assert_eq!(w.allowed, 1);
         assert_eq!(w.missing, ["absente"]);
         assert_eq!(
             fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(),
-            "a.com\nb.com\nperso.fr\n"
+            "a.com\nb.com\nperso.fr\n*.blogspot.*\n*.adult\n*.porn\n*.sex\n*.xxx\n"
         );
         assert_eq!(
             fs::read_to_string(out.join(ALLOWED_FILE)).unwrap(),
             "ok.fr\n"
         );
         assert!(out.join(CONFIG_FILE).is_file() && out.join(CLOAKING_FILE).is_file());
+
+        // sans la catégorie adult, rien de plus
+        config.filtering.blacklist = vec!["chat".into()];
+        write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
+        assert_eq!(
+            fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(),
+            "c.com\nperso.fr\n"
+        );
 
         config.filtering.mode = Mode::Whitelist;
         config.filtering.whitelist = vec!["chat".into()];

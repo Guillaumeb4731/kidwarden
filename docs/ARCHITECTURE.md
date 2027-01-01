@@ -101,10 +101,21 @@ préparation faite par `adapt`.
 - **Catégories livrées avec KidWarden** : `adultsearchengine`, `kidwarden_pub` et
   `kidwarden_systeme` sont intégrées au binaire. Jusqu'à la 0.1.0-rc.6, les deux
   dernières s'appelaient `ctparental` et `wctparental` : le démon convertit la
-  configuration et les listes déjà téléchargées.
+  configuration et les listes déjà téléchargées. Quand une nouvelle version change ces
+  catégories, le démon les met à jour à son démarrage, sans réseau.
+- **`adultsearchengine`** : moteurs dont la recherche sécurisée ne peut pas être imposée
+  par le DNS. S'y ajoutent des adresses secondaires de moteurs sûrs : `html` et `lite` de
+  DuckDuckGo, `www2` et `www4` de Bing. La liste n'est pas exhaustive, surtout pour les
+  instances de SearXNG, qui sont nombreuses et changent souvent.
 - **Tri des lignes** : chaque ligne devient un nom de domaine (`domains`), une
-  adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide,
-  sous-domaines blogspot).
+  adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide ou sans
+  point, sous-domaines blogspot). Cinq règles ajoutées avec la catégorie `adult`
+  remplacent ce qui est écarté : `*.blogspot.*`, pour plus de trois millions de blogs
+  nommés dans les listes, et les extensions `*.adult`, `*.porn`, `*.sex` et `*.xxx`, que
+  Toulouse bloque en entier. Un site placé dans `allowed_domains` reste accessible.
+- **Non repris** : les fichiers `urls` (environ 42 000 pages précises, surtout dans
+  `malware`) et `expressions` de Toulouse. Le DNS ne voit que le nom du site, et bloquer
+  le site entier pour une page serait excessif.
 - **Mise en service** : une génération est construite à côté de l'ancienne, puis le
   lien `current` bascule d'un coup. Une coupure ne laisse jamais de listes à moitié
   écrites.

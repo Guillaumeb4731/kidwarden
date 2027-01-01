@@ -18,7 +18,9 @@ pub enum Entry {
 /// Trie une ligne de liste : nom de domaine, adresse IPv4 ou IPv6. Rend `None`
 /// pour ce qui est à écarter : commentaire, ligne vide, nom invalide, et les
 /// sous-domaines blogspot (plus de trois millions d'entrées dans `adult`), comme le faisait
-/// CTparental : ces blogs ne sont donc pas bloqués.
+/// CTparental. À la place, le démon bloque tout blogspot avec la catégorie `adult`. De même
+/// pour les extensions entières (« xxx », « porn ») : un nom sans point n'est jamais repris,
+/// car une ligne « com » mise par erreur bloquerait tout.
 pub fn classify(line: &str) -> Option<Entry> {
     let s = line.trim();
     if s.is_empty() || s.starts_with('#') || s.len() > 253 {
@@ -50,10 +52,18 @@ pub fn classify(line: &str) -> Option<Entry> {
         d = d.replace("..", ".");
     }
     let d = d.trim_matches('.');
-    if d.contains("blogspot.") || !is_valid_domain(d) {
+    if d.contains("blogspot.") || !is_listed_domain(d) {
         return None;
     }
     Some(Entry::Domain(d.to_owned()))
+}
+
+/// Nom accepté dans une liste : comme `is_valid_domain`, mais une étiquette peut commencer
+/// ou finir par un tiret. C'est interdit à l'enregistrement, mais de tels sous-domaines
+/// existent (« nom-.tumblr.com ») et les listes en contiennent.
+fn is_listed_domain(d: &str) -> bool {
+    let trimmed: Vec<&str> = d.split('.').map(|l| l.trim_matches('-')).collect();
+    d.len() <= 253 && d.split('.').all(|l| l.len() <= 63) && is_valid_domain(&trimmed.join("."))
 }
 
 /// D'où vient une catégorie.
@@ -149,12 +159,17 @@ mod tests {
             c("2001:db8::/32"),
             Some(Entry::Ipv6("2001:db8::/32".into()))
         );
+        assert_eq!(
+            c("nom-.exemple.com"),
+            Some(Entry::Domain("nom-.exemple.com".into()))
+        );
         for bad in [
             "",
             "# commentaire",
             "localhost",
-            "-debut.com",
-            "fin-.com",
+            "-.com",
+            "xxx",
+            "com",
             "accentué.fr",
             "a b.com",
             "x.blogspot.com",

@@ -85,6 +85,9 @@ kidwardenctl status
   politiques des navigateurs. KidWarden signale ceux qu'il connaît. Le pare-feu renvoie
   toujours leurs requêtes DNS ordinaires vers le filtre et, en mode liste noire, bloque
   les serveurs DNS sur HTTPS connus.
+- La catégorie `adult` bloque tous les blogs Blogspot, même ceux qui n'ont rien d'adulte.
+  Ajoutez l'adresse d'un blog aux domaines toujours permis pour y donner accès.
+- Le filtrage bloque des sites entiers, pas des pages précises d'un site permis.
 - Hors du mode liste blanche stricte, un site reste joignable directement par son
   adresse IP si cette adresse n'est pas bloquée.
 - KidWarden n'arrête pas une personne qui connaît le mot de passe d'un administrateur

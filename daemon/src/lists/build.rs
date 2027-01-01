@@ -424,12 +424,51 @@ pub fn rename_categories(dir: &Path, index: &mut Index) -> std::io::Result<()> {
     }
     if changed {
         index.categories.sort_by(|a, b| a.name.cmp(&b.name));
-        let tmp = current.join(".index.json.tmp");
-        fs::write(
-            &tmp,
-            serde_json::to_vec_pretty(index).expect("index sérialisable"),
-        )?;
-        fs::rename(&tmp, current.join("index.json"))?;
+        write_index(&current, index)?;
+    }
+    Ok(())
+}
+
+fn write_index(current: &Path, index: &Index) -> std::io::Result<()> {
+    let tmp = current.join(".index.json.tmp");
+    fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(index).expect("index sérialisable"),
+    )?;
+    fs::rename(&tmp, current.join("index.json"))
+}
+
+/// Catégories livrées avec KidWarden, quand une nouvelle version les a changées : mises à
+/// jour sur place, sans réseau ni attente de la prochaine mise à jour des listes.
+pub fn refresh_builtin(dir: &Path, index: &mut Index) -> std::io::Result<()> {
+    const FILES: [&str; 3] = ["domains", "ipv4", "ipv6"];
+    let current = dir.join("current");
+    let tmp = current.join(".builtin.tmp");
+    let mut changed = false;
+    for (name, _, text) in BUILTIN {
+        let Some(c) = index
+            .categories
+            .iter_mut()
+            .find(|c| c.name == *name && c.source == Source::Builtin)
+        else {
+            continue;
+        };
+        let _ = fs::remove_dir_all(&tmp);
+        let (domains, ipv4, ipv6) = write_category(&tmp, text.as_bytes())?;
+        for f in FILES {
+            if fs::read(tmp.join(f))? != fs::read(current.join(name).join(f)).unwrap_or_default() {
+                fs::create_dir_all(current.join(name))?;
+                fs::rename(tmp.join(f), current.join(name).join(f))?;
+            }
+        }
+        if (c.domains, c.ipv4, c.ipv6) != (domains, ipv4, ipv6) {
+            (c.domains, c.ipv4, c.ipv6) = (domains, ipv4, ipv6);
+            changed = true;
+        }
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    if changed {
+        write_index(&current, index)?;
     }
     Ok(())
 }
@@ -585,6 +624,38 @@ mod tests {
                 assert!(cur.join(new).join("domains").is_file());
             }
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Listes construites par une version dont les catégories livrées étaient différentes.
+    #[test]
+    fn categories_livrees_rafraichies() {
+        let d = tmp("builtin");
+        let lists = d.join("lists");
+        fs::create_dir_all(&lists).unwrap();
+        let a = archive(&d);
+        let idx = build(&lists, Toulouse::Archive(&a), "m1", &[], 100).unwrap();
+        let cur = lists.join("current");
+        let file = cur.join("adultsearchengine/domains");
+        let wanted = fs::read_to_string(&file).unwrap();
+        assert!(wanted.contains("\nstartpage.com\n"));
+
+        fs::write(&file, "baidu.com\n").unwrap();
+        let mut old = idx.clone();
+        let c = old
+            .categories
+            .iter_mut()
+            .find(|c| c.name == "adultsearchengine");
+        c.unwrap().domains = 1;
+        refresh_builtin(&lists, &mut old).unwrap();
+        assert_eq!(old, idx);
+        assert_eq!(current_index(&lists).unwrap(), idx);
+        assert_eq!(fs::read_to_string(&file).unwrap(), wanted);
+        assert!(!cur.join(".builtin.tmp").exists());
+        assert_eq!(
+            fs::read_to_string(cur.join("adult/domains")).unwrap(),
+            "porn.example\n"
+        );
         let _ = fs::remove_dir_all(&d);
     }
 

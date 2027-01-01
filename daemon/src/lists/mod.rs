@@ -64,7 +64,9 @@ impl Lists {
         let mut index = build::current_index(&dir);
         if let Some(i) = &mut index {
             // un échec ne doit pas empêcher de filtrer : nouvel essai au prochain démarrage
-            if let Err(e) = build::rename_categories(&dir, i) {
+            if let Err(e) =
+                build::rename_categories(&dir, i).and_then(|()| build::refresh_builtin(&dir, i))
+            {
                 eprintln!("{}", Text::ctx(dir.display(), e));
             }
         }
