@@ -79,8 +79,8 @@ Fonctions de CTparental encore absentes :
 | Fonction | Option de CTparental | Remarque |
 |---|---|---|
 | Export et import des réglages dans l'interface | `-exp`, `-imp` | possible [en ligne de commande](CONFIGURATION.md#sauvegarder-et-restaurer) |
-| Synchronisation entre un serveur et des postes | `-srvon`, `-syncon`, `-csync` | |
 | Mot de passe de GRUB | `-grubPon` | plus tard : un message conseillant de protéger le chargeur de démarrage et le BIOS, l'un sans l'autre ne servant à rien |
 
 Volontairement non repris : le pare-feu complet (`IPRULES`), qui sort du contrôle parental,
-et les journaux du pare-feu et des sessions sur un an (`-logon`).
+les journaux du pare-feu et des sessions sur un an (`-logon`), et la synchronisation entre un
+serveur et des postes (`-srvon`, `-syncon`, `-csync`), sans besoin connu pour l'instant.
