@@ -82,7 +82,9 @@ kidwardenctl status
 - Outside strict allowlist mode, a site can still be reached directly by IP address
   unless that address is blocked.
 - KidWarden cannot stop someone who has the administrator password or who starts the
-  computer from a USB stick.
+  computer from a USB stick. To prevent the latter,
+  [protect startup](docs/DEMARRAGE.en.md) with a password in the BIOS and on the boot
+  loader.
 
 ## Privacy
 
@@ -108,6 +110,7 @@ KidWarden. On Fedora and Arch, your settings stay in `/etc/kidwarden`.
 ## Documentation
 
 - [Configuration and command line](docs/CONFIGURATION.en.md)
+- [Protecting startup](docs/DEMARRAGE.en.md)
 - [Changelog](CHANGELOG.md)
 
 In French:

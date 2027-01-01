@@ -88,7 +88,9 @@ kidwardenctl status
 - Hors du mode liste blanche stricte, un site reste joignable directement par son
   adresse IP si cette adresse n'est pas bloquée.
 - KidWarden n'arrête pas une personne qui connaît le mot de passe d'un administrateur
-  ou qui démarre l'ordinateur sur une clé USB.
+  ou qui démarre l'ordinateur sur une clé USB. Pour ce second cas,
+  [protégez le démarrage](docs/DEMARRAGE.md) par un mot de passe au BIOS et au chargeur
+  de démarrage.
 
 ## Vie privée
 
@@ -117,6 +119,7 @@ dans `/etc/kidwarden`.
 ## Documentation
 
 - [Configuration et ligne de commande](docs/CONFIGURATION.md)
+- [Protéger le démarrage](docs/DEMARRAGE.md)
 - [Architecture et fonctionnement](docs/ARCHITECTURE.md)
 - [Compilation, paquets et publication](docs/DEVELOPPEMENT.md)
 - [Vérifications et suite prévue](docs/AVANCEMENT.md)

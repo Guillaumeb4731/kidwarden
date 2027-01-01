@@ -7,6 +7,7 @@
   import FirewallCard from "../components/FirewallCard.svelte";
   import BrowsersCard from "../components/BrowsersCard.svelte";
   import FeatureCard from "../components/FeatureCard.svelte";
+  import BootCard from "../components/BootCard.svelte";
 </script>
 
 <h1>{m.pages.status}</h1>
@@ -18,7 +19,6 @@
     {tx(S.status.config_error)}
   </div>
 {/if}
-<div class="banner warn">{m.status.devVersion}</div>
 {#each S.status.firewall.warnings as warning}
   <div class="banner error">{tx(warning)}</div>
 {/each}
@@ -41,6 +41,8 @@
   <FeatureCard title={m.status.auto} bind:on={S.config.updates.auto}
     text={m.status.autoText(S.config.updates.interval_days)} />
 </div>
+
+<BootCard />
 
 <div class="card small muted">
   {m.status.footer(S.status.daemon_version, S.status.config_path, S.revision)}

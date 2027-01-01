@@ -59,7 +59,6 @@ export const it: Messages = {
   status: {
     lead: "Le modifiche si applicano quando si fa clic su «Salva».",
     badFile: "Il file di configurazione è stato modificato a mano e non è valido; il demone usa la versione precedente.",
-    devVersion: "Versione di sviluppo: filtraggio, firewall, orari, policy dei browser e ricerca sicura sono applicati.",
     filtering: "Filtraggio",
     filteringBlack: "Lista nera: tutto è consentito tranne le categorie bloccate.",
     filteringWhite: "Lista bianca: tutto è bloccato tranne le categorie consentite.",
@@ -69,6 +68,15 @@ export const it: Messages = {
     autoText: (days) => `Liste di filtraggio aggiornate ogni ${days} giorni.`,
     footer: (version, path, revision) =>
       `Demone kidwardend ${version} · configurazione ${path} · revisione ${revision}`,
+  },
+  boot: {
+    title: "Proteggere l'avvio",
+    why: "Un bambino esperto di informatica può aggirare KidWarden avviando il computer da una chiavetta USB o modificando le opzioni di avvio. Per evitarlo, imposti una password:",
+    bios: "nel BIOS (UEFI), disattivando anche l'avvio da USB;",
+    loader: "nel boot loader (GRUB o equivalente).",
+    both: "Servono entrambe: una senza l'altra non basta.",
+    how: "Come fare (in inglese)",
+    read: "Ho capito",
   },
   dns: {
     title: "Resolver filtrante",

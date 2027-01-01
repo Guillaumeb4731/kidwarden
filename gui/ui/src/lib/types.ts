@@ -192,6 +192,8 @@ declare global {
         /// Nom du fichier écrit, ou null si l'utilisateur a annulé.
         invoke(command: "export_config", args: { config: Config; name: string }): Promise<string | null>;
         invoke(command: "import_config"): Promise<{ file: string; config: Config } | null>;
+        /// Ouvre la page d'aide « Protéger le démarrage » dans le navigateur.
+        invoke(command: "open_boot_help"): Promise<null>;
       };
     };
   }

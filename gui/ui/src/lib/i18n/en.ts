@@ -61,7 +61,6 @@ export const en: Messages = {
   status: {
     lead: "Changes apply when you click “Save”.",
     badFile: "The configuration file was edited by hand and is not valid; the daemon uses the previous version.",
-    devVersion: "Development version: filtering, firewall, schedules, browser policies and safe search are enforced.",
     filtering: "Filtering",
     filteringBlack: "Blacklist: everything is allowed except the blocked categories.",
     filteringWhite: "Whitelist: everything is blocked except the allowed categories.",
@@ -71,6 +70,15 @@ export const en: Messages = {
     autoText: (days) => `Filtering lists updated every ${days} days.`,
     footer: (version, path, revision) =>
       `kidwardend daemon ${version} · configuration ${path} · revision ${revision}`,
+  },
+  boot: {
+    title: "Protect startup",
+    why: "A tech-savvy child can get around KidWarden by starting the computer from a USB stick or by changing the startup options. To prevent this, set a password:",
+    bios: "in the BIOS (UEFI), and turn off starting from USB there;",
+    loader: "on the boot loader (GRUB or equivalent).",
+    both: "You need both: one without the other is not enough.",
+    how: "How to do it",
+    read: "Got it",
   },
   dns: {
     title: "Filtering resolver",
