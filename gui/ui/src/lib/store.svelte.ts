@@ -1,7 +1,7 @@
 // État partagé et échanges avec le démon kidwardend (commande Tauri « request »).
 // Les modifications restent dans S.config jusqu'à « Enregistrer » ; le démon vérifie tout.
 
-import { emptyUser, pruned, sameConfig } from "./config.ts";
+import { adapted, emptyUser, pruned, sameConfig } from "./config.ts";
 import type { Category, Config, DaemonError, Reply, Request, Status, SystemUser, UserConfig } from "./types.ts";
 import { m, tx } from "./i18n.ts";
 
@@ -17,6 +17,8 @@ interface State {
   issues: string[]; // refus du démon à l'enregistrement
   conflict: boolean;
   saving: boolean;
+  /// dernier import : fichier, et ce qui n'existe pas sur cet ordinateur
+  imported: { file: string; users: string[]; categories: string[] } | null;
   toast: { text: string; error: boolean } | null;
   catSearch: string;
   selectedUser: string;
@@ -35,6 +37,7 @@ export const S: State = $state({
   issues: [],
   conflict: false,
   saving: false,
+  imported: null,
   toast: null,
   catSearch: "",
   selectedUser: "",
@@ -138,6 +141,7 @@ function setConfig(config: Config, revision: number) {
   S.drafts = {};
   S.issues = [];
   S.conflict = false;
+  S.imported = null;
 }
 
 /// Réglages d'un compte, créés au besoin. À n'appeler que pour modifier.
@@ -174,6 +178,40 @@ export async function save() {
     S.conflict = true;
   } else {
     S.issues = [tx(r.message)];
+  }
+}
+
+// ---------- export et import ----------
+
+/// Exporte les réglages enregistrés, pas les modifications en attente.
+export async function exportConfig() {
+  const d = new Date();
+  const date = [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map((n) => `${n}`.padStart(2, "0")).join("-");
+  try {
+    const file = await window.__TAURI__.core.invoke("export_config", {
+      config: $state.snapshot(S.saved),
+      name: `kidwarden-${date}.toml`,
+    });
+    if (file) toast(m.backup.exported(file));
+  } catch (e) {
+    toast(tx(e), true);
+  }
+}
+
+/// Place les réglages d'un fichier dans le brouillon : rien ne change avant « Enregistrer ».
+export async function importConfig() {
+  try {
+    const r = await window.__TAURI__.core.invoke("import_config");
+    if (!r) return;
+    const { config, users, categories } = adapted(r.config, S.saved, S.users, S.catalog);
+    S.config = config;
+    S.drafts = {};
+    S.issues = [];
+    S.imported = { file: r.file, users, categories };
+    S.toast = null; // erreur d'un essai précédent
+  } catch (e) {
+    toast(tx(e), true);
   }
 }
 

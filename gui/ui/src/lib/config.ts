@@ -1,7 +1,7 @@
 // Mise en forme de la configuration. Fonctions pures : ni écran, ni démon.
 
 import { DAYS } from "./constants.ts";
-import type { Config, DayLimits, SystemUser, UserConfig } from "./types.ts";
+import type { Category, Config, DayLimits, SystemUser, UserConfig } from "./types.ts";
 
 export function emptyUser(): UserConfig {
   return {
@@ -41,6 +41,29 @@ const isEmpty = (u: UserConfig) => JSON.stringify(normUser(u)) === EMPTY;
 export function pruned(config: Config): Config {
   const users = Object.entries(config.users).filter(([, u]) => !isEmpty(u));
   return { ...config, users: Object.fromEntries(users) };
+}
+
+/// Réglages venus d'un autre ordinateur, sans les comptes ni les catégories qui n'existent
+/// pas ici : le démon refuserait tout le fichier. Ceux de `current` restent acceptés
+/// (daemon/src/server.rs, check).
+export function adapted(config: Config, current: Config, users: SystemUser[], catalog: Category[]) {
+  const known = new Set([...users.map((u) => u.name), ...Object.keys(current.users)]);
+  const missing = Object.keys(config.users).filter((n) => !known.has(n));
+  const unknown = new Set<string>();
+  const keep = (list: "blacklist" | "whitelist") => {
+    const ok = new Set([...catalog.filter((c) => c[list]).map((c) => c.name), ...current.filtering[list]]);
+    return config.filtering[list].filter((c) => ok.has(c) || !unknown.add(c));
+  };
+  const filtering = { ...config.filtering, blacklist: keep("blacklist"), whitelist: keep("whitelist") };
+  return {
+    config: {
+      ...config,
+      filtering,
+      users: Object.fromEntries(Object.entries(config.users).filter(([n]) => known.has(n))),
+    },
+    users: missing,
+    categories: [...unknown],
+  };
 }
 
 /// Deux configurations ont-elles le même sens ?

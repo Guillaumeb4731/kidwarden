@@ -153,10 +153,14 @@ texte `pkttyagent` le temps de le demander.
 
 ### Sauvegarder et restaurer
 
+Dans l'interface, la page « Sauvegarde » exporte les réglages dans un fichier et les importe.
+L'import ignore les comptes et les catégories absents de cet ordinateur, et ne change rien
+avant « Enregistrer ». Le fichier est le même qu'en ligne de commande :
+
 ```sh
 kidwardenctl config show > kidwarden-sauvegarde.toml
 kidwardenctl config apply kidwarden-sauvegarde.toml
 ```
 
-Sur un autre ordinateur, les comptes cités dans le fichier doivent exister : sinon,
+En ligne de commande, les comptes cités dans le fichier doivent exister : sinon,
 adaptez d'abord les sections `[users.NOM]`.

@@ -186,6 +186,13 @@ export type Reply<R extends Request> =
 
 declare global {
   interface Window {
-    __TAURI__: { core: { invoke(command: "request" | "lang", args?: { req: Request }): Promise<unknown> } };
+    __TAURI__: {
+      core: {
+        invoke(command: "request" | "lang", args?: { req: Request }): Promise<unknown>;
+        /// Nom du fichier écrit, ou null si l'utilisateur a annulé.
+        invoke(command: "export_config", args: { config: Config; name: string }): Promise<string | null>;
+        invoke(command: "import_config"): Promise<{ file: string; config: Config } | null>;
+      };
+    };
   }
 }

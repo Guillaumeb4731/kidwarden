@@ -9,6 +9,7 @@ export const it: Messages = {
     search: "Ricerca sicura",
     accounts: "Account e orari",
     updates: "Aggiornamenti",
+    backup: "Backup",
   },
   /// entre un contexte et son message
   colon: ": ",
@@ -206,5 +207,20 @@ export const it: Messages = {
     auto: "Aggiornamento automatico",
     every: "Ogni",
     days: "giorni",
+  },
+  backup: {
+    lead: "Conservi una copia delle impostazioni o le copi su un altro computer.",
+    exportTitle: "Esporta le impostazioni",
+    export: "Esporta…",
+    exportText: "Salva tutte le impostazioni in un file: filtraggio, domini, account e orari. Il tempo già usato oggi non è incluso.",
+    exportDirty: "Le modifiche in sospeso non saranno nel file: le salvi prima.",
+    importTitle: "Importa impostazioni",
+    import: "Importa…",
+    importText: "Sostituisce tutte le impostazioni mostrate con quelle di un file. Nulla cambia finché non fa clic su «Salva».",
+    exported: (file) => `Impostazioni esportate: ${file}`,
+    loaded: (file) => `Impostazioni caricate: ${file}. Le verifichi nelle altre pagine, poi faccia clic su «Salva».`,
+    same: (file) => `Le impostazioni di ${file} sono già in uso.`,
+    noUsers: (names) => `Account ignorati, assenti da questo computer: ${names}.`,
+    noCategories: (names) => `Categorie ignorate, sconosciute qui: ${names}.`,
   },
 };

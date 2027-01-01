@@ -11,6 +11,7 @@
   import Search from "./pages/Search.svelte";
   import Accounts from "./pages/Accounts.svelte";
   import Updates from "./pages/Updates.svelte";
+  import Backup from "./pages/Backup.svelte";
 
   const PAGES: Record<string, [title: string, page: Component]> = {
     "etat": [m.pages.status, Status],
@@ -19,6 +20,7 @@
     "recherche": [m.pages.search, Search],
     "comptes": [m.pages.accounts, Accounts],
     "mises-a-jour": [m.pages.updates, Updates],
+    "sauvegarde": [m.pages.backup, Backup],
   };
 
   let hash = $state(location.hash.slice(1));

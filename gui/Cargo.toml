@@ -18,6 +18,8 @@ kidwarden-core.workspace = true
 kidwarden-client.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
+# fenêtres de choix de fichier, ouvertes par src/files.rs seulement
+tauri-plugin-dialog = "2"
 tokio = { workspace = true, features = ["sync"] }
 
 [features]

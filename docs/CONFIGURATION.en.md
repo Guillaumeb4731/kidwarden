@@ -150,10 +150,14 @@ without a polkit agent (an ssh session for example), `kidwardenctl` starts the
 
 ### Back up and restore
 
+In the app, the “Backup” page exports the settings to a file and imports them. Importing
+ignores accounts and categories missing from this computer, and changes nothing until you
+click “Save”. The file is the same on the command line:
+
 ```sh
 kidwardenctl config show > kidwarden-backup.toml
 kidwardenctl config apply kidwarden-backup.toml
 ```
 
-On another computer, the accounts named in the file must exist. If they do not, edit the
+On the command line, the accounts named in the file must exist. If they do not, edit the
 `[users.NAME]` sections first.
