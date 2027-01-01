@@ -103,10 +103,14 @@ préparation faite par `adapt`.
   dernières s'appelaient `ctparental` et `wctparental` : le démon convertit la
   configuration et les listes déjà téléchargées.
 - **Tri des lignes** : chaque ligne devient un nom de domaine (`domains`), une
-  adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide,
-  sous-domaines blogspot). Les listes nomment plus de trois millions de ces blogs : ils
-  sont remplacés par une seule règle, `*.blogspot.*`, ajoutée avec la catégorie `adult`.
-  Un blog placé dans `allowed_domains` reste accessible.
+  adresse IPv4 (`ipv4`) ou IPv6 (`ipv6`), ou elle est écartée (nom invalide ou sans
+  point, sous-domaines blogspot). Cinq règles ajoutées avec la catégorie `adult`
+  remplacent ce qui est écarté : `*.blogspot.*`, pour plus de trois millions de blogs
+  nommés dans les listes, et les extensions `*.adult`, `*.porn`, `*.sex` et `*.xxx`, que
+  Toulouse bloque en entier. Un site placé dans `allowed_domains` reste accessible.
+- **Non repris** : les fichiers `urls` (environ 42 000 pages précises, surtout dans
+  `malware`) et `expressions` de Toulouse. Le DNS ne voit que le nom du site, et bloquer
+  le site entier pour une page serait excessif.
 - **Mise en service** : une génération est construite à côté de l'ancienne, puis le
   lien `current` bascule d'un coup. Une coupure ne laisse jamais de listes à moitié
   écrites.

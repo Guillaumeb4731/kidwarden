@@ -8,6 +8,9 @@ Changes that matter to users. Every version is on the
 - Fixed: adult Blogspot blogs were not blocked, although the filtering lists name millions
   of them. The `adult` category now blocks every Blogspot blog; add a blog to the always
   allowed domains to give access to it.
+- Fixed: the `adult` category now blocks every `.adult`, `.porn`, `.sex` and `.xxx` site, as
+  the Toulouse list asks. Only the sites listed by name were blocked.
+- Fixed: a few listed names with a misplaced hyphen were ignored.
 
 ## 0.1.0-rc.14 (2027-01-01)
 

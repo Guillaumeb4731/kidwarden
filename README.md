@@ -82,6 +82,7 @@ kidwardenctl status
   DNS-over-HTTPS servers.
 - The `adult` category blocks every Blogspot blog, even those with no adult content. Add a
   blog's address to the always allowed domains to give access to it.
+- Filtering blocks whole sites, not single pages of an allowed site.
 - Outside strict allowlist mode, a site can still be reached directly by IP address
   unless that address is blocked.
 - KidWarden cannot stop someone who has the administrator password or who starts the

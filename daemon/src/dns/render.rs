@@ -34,10 +34,12 @@ const BLOCKED_FILE: &str = "blocked-names.txt";
 const ALLOWED_FILE: &str = "allowed-names.txt";
 const CLOAKING_FILE: &str = "cloaking-rules.txt";
 
-/// Blogs Blogspot, de tous les pays. Les listes en nomment des millions, écartés au tri :
-/// une seule règle les bloque tous avec la catégorie `ADULT`. Un blog reste permis s'il est
-/// dans `allowed_domains`.
-const BLOGSPOT: &str = "*.blogspot.*";
+/// Règles ajoutées avec la catégorie `ADULT`, pour ce que le tri des listes écarte :
+/// - les blogs Blogspot, de tous les pays : les listes en nomment des millions ;
+/// - les extensions réservées aux adultes, que la liste de Toulouse bloque en entier.
+///
+/// Un site reste permis s'il est dans `allowed_domains`.
+const ADULT_RULES: &[&str] = &["*.blogspot.*", "*.adult", "*.porn", "*.sex", "*.xxx"];
 const ADULT: &str = "adult";
 
 /// Ce qui, du réseau, change la configuration.
@@ -274,8 +276,10 @@ pub fn write_all(
                     &mut w.missing,
                 )?;
                 if f.blacklist.iter().any(|c| c == ADULT) {
-                    writeln!(o, "{BLOGSPOT}")?;
-                    w.blocked += 1;
+                    for rule in ADULT_RULES {
+                        writeln!(o, "{rule}")?;
+                        w.blocked += 1;
+                    }
                 }
                 Ok(())
             })?;
@@ -424,12 +428,12 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
         config.filtering.blocked_domains = vec!["perso.fr".into()];
         config.filtering.allowed_domains = vec!["ok.fr".into()];
         let w = write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
-        assert_eq!(w.blocked, 4);
+        assert_eq!(w.blocked, 8);
         assert_eq!(w.allowed, 1);
         assert_eq!(w.missing, ["absente"]);
         assert_eq!(
             fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(),
-            "a.com\nb.com\nperso.fr\n*.blogspot.*\n"
+            "a.com\nb.com\nperso.fr\n*.blogspot.*\n*.adult\n*.porn\n*.sex\n*.xxx\n"
         );
         assert_eq!(
             fs::read_to_string(out.join(ALLOWED_FILE)).unwrap(),
@@ -437,7 +441,7 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
         );
         assert!(out.join(CONFIG_FILE).is_file() && out.join(CLOAKING_FILE).is_file());
 
-        // sans la catégorie adult, blogspot reste permis
+        // sans la catégorie adult, rien de plus
         config.filtering.blacklist = vec!["chat".into()];
         write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
         assert_eq!(
