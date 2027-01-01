@@ -316,7 +316,14 @@ activé, aux comptes qui ont `time_limits = true`, sauf aux administrateurs. Cha
   les réseaux locaux. Les compteurs sont dans `/var/lib/kidwarden/hours.json` et repartent de
   zéro à minuit, heure locale.
 - **Hors des plages, ou temps de session épuisé** : le compte est verrouillé
-  (`usermod -L`) et ses sessions sont fermées (logind `TerminateUser`).
+  (`usermod -L -e 1`) et ses sessions sont fermées (logind `TerminateUser`).
+  - `-L` verrouille le mot de passe, `-e 1` fait expirer le compte : sans cela, un compte
+    sans mot de passe (groupe `nopasswdlogin` de Linux Mint) ou en connexion automatique
+    pourrait rouvrir une session. Exception : un compte en connexion automatique avec GDM,
+    SDDM ou Plasma Login n'expire pas, car GDM n'affiche alors plus d'écran de connexion,
+    pour personne. Au démarrage hors horaires, sa session s'ouvre donc quelques secondes
+    avant d'être fermée. La date d'expiration d'origine est notée dans
+    `hours.json` avant le verrouillage, et rendue ensuite.
   - Le verrouillage remplace pam_time : plus de fichiers PAM à modifier selon la
     distribution.
   - usermod est lancé par `systemd-run`, hors du bac à sable du démon, qui ne peut
@@ -324,6 +331,8 @@ activé, aux comptes qui ont `time_limits = true`, sauf aux administrateurs. Cha
   - Le compte est déverrouillé dès qu'il retrouve le droit : nouvelle plage,
     lendemain, horaires modifiés ou désactivés. Seuls les comptes verrouillés par
     le démon sont déverrouillés.
+  - Au démarrage, `kidwardend --unlock-due` (`ExecStartPre`) le fait avant l'écran de
+    connexion, pour que la connexion automatique marche le matin.
 - **Temps de navigation épuisé** : le pare-feu coupe tout le réseau de ce compte,
   sauf la boucle locale et `uncounted_addresses`.
 - **Avertissements** : notification sur le bureau à 10, 5, 2 et 1 minute de la

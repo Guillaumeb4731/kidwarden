@@ -4,6 +4,7 @@
 use crate::firewall::Nets;
 use crate::texts as t;
 use kidwarden_core::i18n::{Lang, Text};
+use kidwarden_core::schedule::Time;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::path::Path;
@@ -21,6 +22,12 @@ pub struct Local {
     pub weekday: usize,
     /// Minutes depuis minuit.
     pub minute: u16,
+}
+
+impl Local {
+    pub fn time(&self) -> Time {
+        Time::from_hm(self.minute / 60, self.minute % 60).expect("heure valable")
+    }
 }
 
 pub fn local_now() -> Local {
@@ -160,18 +167,130 @@ fn find(name: &str) -> Option<String> {
         .find(|p| Path::new(p).is_file())
 }
 
-/// Verrouille (`-L`) ou déverrouille (`-U`) le mot de passe d'un compte. usermod
-/// écrit /etc/shadow, que le démon ne peut pas modifier (ProtectSystem=strict) :
-/// systemd le lance hors du bac à sable, comme service éphémère.
-pub async fn set_locked(name: &str, lock: bool) -> Result<(), Text> {
+const SHADOW: &str = "/etc/shadow";
+/// Expiration posée par le verrouillage : le 2 janvier 1970 (0 est réservé, shadow(5)).
+const EXPIRED: &str = "1";
+
+/// Date d'expiration d'un compte, telle qu'écrite dans /etc/shadow (jours depuis 1970,
+/// vide : jamais).
+fn expiry(shadow: &str, name: &str) -> String {
+    shadow
+        .lines()
+        .map(|l| l.split(':').collect::<Vec<_>>())
+        .find(|f| f[0] == name)
+        .and_then(|f| f.get(7).copied())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+pub fn current_expiry(name: &str) -> Result<String, Text> {
+    std::fs::read_to_string(SHADOW)
+        .map(|s| expiry(&s, name))
+        .map_err(|e| Text::ctx(SHADOW, e))
+}
+
+/// Écrans de connexion à qui il ne faut pas donner un compte expiré en connexion
+/// automatique. GDM reste alors sur l'écran de démarrage et plus personne ne peut se
+/// connecter (essayé sur Fedora et Ubuntu) ; SDDM et Plasma Login n'ont pas été essayés.
+/// LightDM n'y est pas : il affiche l'écran de connexion (essayé sur Linux Mint).
+const AUTOLOGIN: [&str; 7] = [
+    "/etc/gdm/custom.conf",
+    "/etc/gdm3/custom.conf",
+    "/etc/gdm3/daemon.conf",
+    "/etc/sddm.conf",
+    "/etc/sddm.conf.d",
+    "/etc/plasmalogin.conf",
+    "/etc/plasmalogin.conf.d",
+];
+
+/// Comptes en connexion automatique dans un de ces fichiers.
+fn autologin_names(conf: &str) -> BTreeSet<String> {
+    let mut names = BTreeMap::new();
+    let mut disabled = BTreeSet::new();
+    let mut section = String::new();
+    for line in conf.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line.to_ascii_lowercase();
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let (key, value) = (key.trim(), value.trim());
+        match key {
+            "AutomaticLogin" | "TimedLogin" => {
+                names.insert(key.to_owned(), value.to_owned());
+            }
+            "User" if section == "[autologin]" => {
+                names.insert(key.to_owned(), value.to_owned());
+            }
+            "AutomaticLoginEnable" | "TimedLoginEnable"
+                if matches!(value.to_ascii_lowercase().as_str(), "false" | "0") =>
+            {
+                disabled.insert(key.trim_end_matches("Enable").to_owned());
+            }
+            _ => {}
+        }
+    }
+    names.retain(|key, _| !disabled.contains(key));
+    names.into_values().collect()
+}
+
+/// Comptes que le verrouillage ne doit pas faire expirer.
+pub fn never_expire() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for path in AUTOLOGIN {
+        let files = match std::fs::read_dir(path) {
+            Ok(dir) => dir.flatten().map(|e| e.path()).collect(),
+            Err(_) => vec![path.into()],
+        };
+        for f in files {
+            out.extend(autologin_names(
+                &std::fs::read_to_string(f).unwrap_or_default(),
+            ));
+        }
+    }
+    out
+}
+
+/// Verrouille : le mot de passe (`-L`) et le compte lui-même, qu'on fait expirer. Sans
+/// cela, une connexion sans mot de passe (groupe nopasswdlogin de Linux Mint, connexion
+/// automatique de LightDM, clé ssh) resterait possible.
+pub fn lock_args(name: &str, expire: bool) -> Vec<String> {
+    let args: &[&str] = if expire {
+        &["-L", "-e", EXPIRED, "--", name]
+    } else {
+        &["-L", "--", name]
+    };
+    args.iter().map(|a| (*a).to_owned()).collect()
+}
+
+/// Rend seulement la date d'expiration d'origine : le mot de passe reste verrouillé.
+pub fn unexpire_args(name: &str, original: &str) -> Vec<String> {
+    ["-e", original, "--", name].map(str::to_owned).into()
+}
+
+/// Déverrouille et rend la date d'expiration d'origine. `None` : compte verrouillé par une
+/// version qui ne le faisait pas expirer. Une date changée entre-temps par
+/// l'administrateur est gardée.
+pub fn unlock_args(name: &str, original: Option<&str>) -> Vec<String> {
+    let ours = current_expiry(name).map_or(true, |e| e == EXPIRED);
+    let mut args = vec!["-U".to_owned()];
+    if let Some(date) = original.filter(|_| ours) {
+        args.extend(["-e".to_owned(), date.to_owned()]);
+    }
+    args.extend(["--".to_owned(), name.to_owned()]);
+    args
+}
+
+/// Lance usermod. Il écrit /etc/shadow, que le démon ne peut pas modifier
+/// (ProtectSystem=strict) : systemd le lance hors du bac à sable, comme service éphémère.
+pub async fn run_usermod(args: &[String]) -> Result<(), Text> {
     let run = find("systemd-run").ok_or_else(|| t::command_not_found("systemd-run"))?;
     let usermod = find("usermod").ok_or_else(|| t::command_not_found("usermod"))?;
     let out = tokio::process::Command::new(run)
         .args(["--wait", "--quiet", "--collect", "--service-type=oneshot"])
         .arg(usermod)
-        .arg(if lock { "-L" } else { "-U" })
-        .arg("--")
-        .arg(name)
+        .args(args)
         .stdin(Stdio::null())
         .output()
         .await
@@ -180,7 +299,7 @@ pub async fn set_locked(name: &str, lock: bool) -> Result<(), Text> {
         Ok(())
     } else {
         Err(Text::ctx(
-            format!("usermod {} {name}", if lock { "-L" } else { "-U" }),
+            format!("usermod {}", args.join(" ")),
             String::from_utf8_lossy(&out.stderr).trim(),
         ))
     }
@@ -334,6 +453,28 @@ pub async fn notify_child(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connexion_automatique() {
+        let names = |s: &str| autologin_names(s).into_iter().collect::<Vec<_>>();
+        let gdm = "[daemon]\n# AutomaticLogin=autre\nAutomaticLoginEnable=True\nAutomaticLogin = enfant\n";
+        assert_eq!(names(gdm), ["enfant"]);
+        // réglage coupé dans les paramètres de GNOME : le nom reste
+        assert!(names(&gdm.replace("True", "False")).is_empty());
+        assert_eq!(names("[Autologin]\nUser=ado\nSession=plasma\n"), ["ado"]);
+        assert!(names("[Users]\nUser=ado\n").is_empty());
+    }
+
+    #[test]
+    fn expiration() {
+        let shadow = "root:*:20000::::::\nenfant:!:20817:0:99999:7:::\nado:$y$x:1:0:9:7::21000:\n";
+        assert_eq!(expiry(shadow, "enfant"), "");
+        assert_eq!(expiry(shadow, "ado"), "21000");
+        assert_eq!(expiry(shadow, "absent"), "");
+        assert_eq!(lock_args("enfant", true), ["-L", "-e", "1", "--", "enfant"]);
+        assert_eq!(lock_args("enfant", false), ["-L", "--", "enfant"]);
+        assert_eq!(unlock_args("absent", None), ["-U", "--", "absent"]);
+    }
 
     #[test]
     fn sockets() {

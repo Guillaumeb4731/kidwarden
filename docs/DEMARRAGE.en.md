@@ -112,7 +112,8 @@ password.
 |---|---|
 | Fedora 45, GRUB 2.12 | tested: startup, editing, wrong password, undo |
 | Ubuntu 26.04, GRUB 2.14 | tested: startup, older kernel, editing, undo |
-| Debian, Linux Mint | not tested; same method as Ubuntu |
+| Linux Mint 22.3, GRUB 2.12 | tested: startup, editing, wrong password |
+| Debian | not tested; same method as Ubuntu |
 | Arch, CachyOS (GRUB, systemd-boot, Limine) | not tested; based on the documentation |
 
 These tests were done in virtual machines. The BIOS settings were not tested: they depend on

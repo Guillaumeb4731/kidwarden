@@ -1,8 +1,13 @@
 [Unit]
 Description=KidWarden, démon de contrôle parental
 Documentation=https://github.com/Guillaumeb4731/kidwarden
+# l'écran de connexion attend --unlock-due
+Before=display-manager.service
 
 [Service]
+# déverrouille les comptes de nouveau permis ; hors du bac à sable (+) pour usermod, et
+# sans empêcher le démon de démarrer (-)
+ExecStartPre=-+/usr/bin/kidwardend --unlock-due
 ExecStart=/usr/bin/kidwardend
 Restart=on-failure
 RuntimeDirectory=kidwarden

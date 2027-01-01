@@ -138,7 +138,7 @@ pub fn setup() -> Result<(), Text> {
     }
 }
 
-fn run(cmd: &str, args: &[&str]) -> Result<(), Text> {
+pub fn run(cmd: &str, args: &[&str]) -> Result<(), Text> {
     let path = ["/usr/sbin", "/usr/bin", "/sbin", "/bin"]
         .iter()
         .map(|d| Path::new(d).join(cmd))
@@ -159,27 +159,10 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), Text> {
     }
 }
 
-/// Comptes verrouillés par les horaires (hours.json).
-fn locked_accounts(hours: &Path) -> Vec<String> {
-    #[derive(Deserialize)]
-    struct Saved {
-        #[serde(default)]
-        locked: Vec<String>,
-    }
-    fs::read(hours)
-        .ok()
-        .and_then(|t| serde_json::from_slice::<Saved>(&t).ok())
-        .map(|s| s.locked)
-        .unwrap_or_default()
-}
-
 pub fn uninstall() -> Result<(), Text> {
     let mut errors = Vec::new();
-    for name in locked_accounts(Path::new(crate::hours::DEFAULT_FILE)) {
-        match run("usermod", &["-U", &name]) {
-            Ok(()) => println!("{}", t::account_unlocked(&name)),
-            Err(e) => errors.push(e),
-        }
+    if let Err(e) = crate::hours::unlock_all() {
+        errors.push(e);
     }
     let _ = fs::remove_file(crate::hours::DEFAULT_FILE);
     let _ = fs::remove_file(crate::firewall::SAVED);
