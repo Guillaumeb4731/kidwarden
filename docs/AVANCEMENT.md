@@ -16,7 +16,7 @@ tous été refaits à chaque version. Une case vide veut dire « non vérifié �
 | Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) | ✓ |
 | Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | | ✓ (Firefox) |
 | Temps web : décompte et coupure | ✓ | ✓ | ✓ | ✓ |
-| Horaires : verrouillage et fermeture de session | ✓ | ✓ | | ✓ |
+| Horaires : verrouillage et fermeture de session | ✓ | ✓ | ✓ | ✓ |
 | Avertissements à l'écran | ✓ | ✓ | ✓ | ✓ |
 | Liste blanche stricte | ✓ | ✓ | ✓ | |
 | Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ | |
@@ -45,6 +45,11 @@ Détail des essais :
   passe est refusé (Mint) et l'écran de connexion reste utilisable par les autres ; la
   connexion automatique marche de nouveau au démarrage du matin ; la date d'expiration
   d'origine est rendue, aussi à la désinstallation.
+- **Fermeture des sessions** (GDM sur Fedora et Ubuntu, LightDM sur Mint, SDDM et Plasma
+  Login sur CachyOS) : l'écran de connexion revient, même si un programme refuse de
+  s'arrêter ; session ssh fermée aussi (Ubuntu). Sous GDM, une session ouverte
+  automatiquement hors horaires est fermée en une à trois secondes ; ailleurs, elle est
+  refusée.
 - **Linux Mint** : mise à jour depuis la rc.4, interface ouverte depuis le menu avec le mot de
   passe d'un administrateur, export des réglages, « Mon temps restant ».
 - **Avertissements** : chacun remplace le précédent, deux de la même minute sont réunis,
@@ -82,7 +87,6 @@ changement.
 ## Pas encore vérifié
 
 - Debian ;
-- un compte en connexion automatique avec SDDM ou Plasma Login (KDE) ;
 - les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
 - une navigation longue en liste blanche stricte ;
