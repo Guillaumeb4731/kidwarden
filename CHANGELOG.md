@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 0.1.0-rc.12 (2027-01-01)
 
 - Fixed: outside the allowed hours, an account without a password (as Linux Mint allows)
   could log in again for a few seconds at a time. The account now also expires until it is
