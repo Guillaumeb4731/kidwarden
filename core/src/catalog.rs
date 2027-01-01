@@ -492,7 +492,7 @@ pub const CATALOG: &[Known] = &[
         "Siti per accorciare gli URL",
     ),
     k(
-        "wctparental",
+        "kidwarden_systeme",
         true,
         "Domaines dont le système a besoin (détection de connexion, mises à jour), permis en mode liste blanche.",
         "Domains the system needs (connectivity checks, updates), allowed in whitelist mode.",
@@ -500,7 +500,7 @@ pub const CATALOG: &[Known] = &[
         "Domini necessari al sistema (verifica della connessione, aggiornamenti), consentiti in modalità lista bianca.",
     ),
     k(
-        "ctparental",
+        "kidwarden_pub",
         false,
         "Sites de fenêtres publicitaires (pop-up) ou pornographiques absents de la liste noire de Toulouse.",
         "Pop-up advertising or pornography sites missing from the Toulouse blacklist.",

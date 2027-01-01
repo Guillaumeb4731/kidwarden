@@ -37,6 +37,12 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 /// Version du format de fichier.
 pub const CONFIG_VERSION: u32 = 1;
 
+/// Catégories renommées après la 0.1.0-rc.6 : ancien nom, nouveau nom.
+pub const RENAMED: [(&str, &str); 2] = [
+    ("ctparental", "kidwarden_pub"),
+    ("wctparental", "kidwarden_systeme"),
+];
+
 /// Catégories cochées par défaut (celles de « Réinitialiser les catégories » de CTparental,
 /// sans « ossi » : les domaines ajoutés à la main sont dans `blocked_domains`).
 pub const DEFAULT_BLACKLIST: &[&str] = &[
@@ -45,7 +51,6 @@ pub const DEFAULT_BLACKLIST: &[&str] = &[
     "agressif",
     "bitcoin",
     "ct_doh_dot_doq",
-    "ctparental",
     "cryptojacking",
     "dangerous_material",
     "dating",
@@ -54,6 +59,7 @@ pub const DEFAULT_BLACKLIST: &[&str] = &[
     "drogue",
     "gambling",
     "hacking",
+    "kidwarden_pub",
     "malware",
     "marketingware",
     "mixed_adult",
@@ -391,12 +397,16 @@ impl Config {
         format!("{}\n\n{body}", texts::config_header())
     }
 
-    /// Met les listes en forme : domaines en minuscules, sans doublons, triés.
+    /// Met les listes en forme : catégories renommées, domaines en minuscules, sans
+    /// doublons, triés.
     pub fn normalize(&mut self) {
         let f = &mut self.filtering;
         for list in [&mut f.blacklist, &mut f.whitelist] {
             for c in list.iter_mut() {
                 *c = c.trim().to_owned();
+                if let Some((_, new)) = RENAMED.iter().find(|(old, _)| c == old) {
+                    *c = (*new).to_owned();
+                }
             }
             list.retain(|c| !c.is_empty());
             list.sort();
@@ -784,6 +794,19 @@ mod tests {
         assert!(!off.to_toml().contains("privileged"));
         assert!(!Config::from_toml_or_old("").unwrap().1);
         assert!(Config::from_toml("[privileged]\nautre = 1").is_err());
+    }
+
+    #[test]
+    fn categories_renommees() {
+        let mut c = Config::from_toml(
+            "[filtering]\nblacklist = ['ctparental', 'adult', 'kidwarden_pub']\n\
+             whitelist = ['wctparental']\n",
+        )
+        .unwrap();
+        c.normalize();
+        assert_eq!(c.filtering.blacklist, ["adult", "kidwarden_pub"]);
+        assert_eq!(c.filtering.whitelist, ["kidwarden_systeme"]);
+        assert!(c.validate(&Context::from_catalog()).is_empty());
     }
 
     #[test]

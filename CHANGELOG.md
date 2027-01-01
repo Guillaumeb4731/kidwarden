@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## 0.1.0-rc.7 (2027-01-01)
+
+- The built-in categories `ctparental` and `wctparental` are now called `kidwarden_pub`
+  and `kidwarden_systeme`. Existing settings are converted.
+
 ## 0.1.0-rc.6 (2027-01-01)
 
 - Fixed settings that could not be saved (“unknown category”) when a selected category no

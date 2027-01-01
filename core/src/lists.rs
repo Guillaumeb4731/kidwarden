@@ -17,8 +17,8 @@ pub enum Entry {
 
 /// Trie une ligne de liste : nom de domaine, adresse IPv4 ou IPv6. Rend `None`
 /// pour ce qui est à écarter : commentaire, ligne vide, nom invalide, et les
-/// sous-domaines blogspot (plus d'un million d'entrées dans `adult`, couvertes par
-/// la catégorie `ctparental`), comme le faisait CTparental.
+/// sous-domaines blogspot (plus de trois millions d'entrées dans `adult`), comme le faisait
+/// CTparental : ces blogs ne sont donc pas bloqués.
 pub fn classify(line: &str) -> Option<Entry> {
     let s = line.trim();
     if s.is_empty() || s.starts_with('#') || s.len() > 253 {

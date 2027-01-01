@@ -62,7 +62,13 @@ impl Lists {
             .ok()
             .and_then(|t| serde_json::from_slice(&t).ok())
             .unwrap_or_default();
-        let index = build::current_index(&dir);
+        let mut index = build::current_index(&dir);
+        if let Some(i) = &mut index {
+            // un échec ne doit pas empêcher de filtrer : nouvel essai au prochain démarrage
+            if let Err(e) = build::rename_categories(&dir, i) {
+                eprintln!("{}", Text::ctx(dir.display(), e));
+            }
+        }
         if let Some(target) = fs::read_link(dir.join("current"))
             .ok()
             .and_then(|t| t.to_str().map(str::to_owned))
