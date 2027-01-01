@@ -255,24 +255,31 @@ désactivé. `kidwardend --remove-browsers` retire tout (désinstallation).
   Firefox ne lit qu'un fichier de politiques : le démon y pose ses clés sans toucher
   aux autres, part du fichier de la distribution (`distribution/policies.json`)
   quand celui de `/etc` n'existe pas, et remet les valeurs d'origine au retrait. Un
-  fichier au JSON invalide n'est pas modifié ; l'erreur est signalée.
+  fichier au JSON invalide n'est pas modifié ; l'erreur est signalée. LibreWolf et Zen
+  installés en paquet sont traités de même, dans `/etc/librewolf` et `/etc/zen`.
 - **Chromium, Google Chrome, Brave, Edge, snap Chromium** : un fichier
   `kidwarden.json` dans leur dossier `policies/managed` : `DnsOverHttpsMode` à
   `off`, `CACertificates` (l'autorité), `ForceGoogleSafeSearch` et
-  `ForceYouTubeRestrict`, en plus du résolveur.
+  `ForceYouTubeRestrict`, en plus du résolveur. Les Flatpak de Chrome, Brave et Edge
+  lisent le même fichier : ils ont accès au `/etc` du système et leur lanceur y reprend
+  les politiques à chaque démarrage. Celui de Chromium lit une extension Flatpak : le
+  démon la crée dans `/var/lib/flatpak/extension`, sous le nom
+  `org.chromium.Chromium.Extension.kidwarden`.
 - **Détection** : un navigateur est pris en compte s'il est installé ou si son dossier
-  de politiques existe. Le démon revérifie après chaque enregistrement et toutes les
-  5 minutes : un navigateur installé ensuite est couvert, les fichiers d'un navigateur
-  retiré sont supprimés, avec les dossiers que le démon avait créés.
-- **Hors d'atteinte** : les Flatpak (Firefox, Chromium, Chrome, Brave, Edge,
-  LibreWolf, Opera, Tor Browser), LibreWolf, Vivaldi et Opera ne lisent pas ces
-  politiques. Le démon les signale dans `kidwardenctl browsers` et dans l'interface.
-  Le pare-feu continue de rejeter le port 853 et les adresses des serveurs DoH connus.
+  de politiques existe sans avoir été créé par le démon. Le démon revérifie après chaque
+  enregistrement et toutes les 5 minutes : un navigateur installé ensuite est couvert,
+  les fichiers d'un navigateur retiré sont supprimés, avec les dossiers que le démon
+  avait créés.
+- **Hors d'atteinte** : les Flatpak de Firefox, LibreWolf, Opera, Vivaldi, Zen et Tor
+  Browser, ainsi qu'Opera et Vivaldi, ne lisent pas ces politiques. Le démon les
+  signale dans `kidwardenctl browsers` et dans l'interface. Le pare-feu continue de
+  rejeter le port 853 et les adresses des serveurs DoH connus.
 - **Non repris** : l'import de l'autorité dans chaque profil par `certutil`
   (`FIREFOXCERTUTIL`, `CHROMIUMCERTUTIL`), qui posait problème avec le mot de passe
   principal de Firefox ; les politiques suffisent.
 - **systemd** : l'unité permet au démon d'écrire dans `/etc` (politiques, magasin de
-  certificats), dans `/usr/local/share/ca-certificates` et `/var/lib/ca-certificates`.
+  certificats), dans `/usr/local/share/ca-certificates` et dans `/var/lib`
+  (magasin d'openSUSE, extension du Flatpak de Chromium).
 
 ## Recherche sécurisée de Brave Search, Qwant et Lilo
 

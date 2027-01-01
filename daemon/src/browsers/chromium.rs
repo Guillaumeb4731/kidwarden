@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 pub const FILE: &str = "kidwarden.json";
 
 /// (dossier des politiques, dossiers et commandes qui signalent le navigateur).
+/// Les Flatpak de Chrome, Brave et Edge ont accès au /etc du système (`host-etc`) et
+/// leur lanceur y reprend les politiques. Celui de Chromium ne le fait pas : il lit
+/// celles d'une extension Flatpak, ici « non gérée » (un simple dossier, `{arch}` étant
+/// l'architecture et `1` la version du point d'extension).
 const BROWSERS: &[(&str, &[&str])] = &[
     (
         "etc/chromium/policies/managed",
@@ -25,19 +29,43 @@ const BROWSERS: &[(&str, &[&str])] = &[
         "etc/chromium-browser/policies/managed",
         &["snap/bin/chromium"],
     ),
-    ("etc/opt/chrome/policies/managed", &["opt/google/chrome"]),
-    ("etc/brave/policies/managed", &["opt/brave.com/brave"]),
-    ("etc/opt/edge/policies/managed", &["opt/microsoft/msedge"]),
+    (
+        "etc/opt/chrome/policies/managed",
+        &["opt/google/chrome", "var/lib/flatpak/app/com.google.Chrome"],
+    ),
+    (
+        "etc/brave/policies/managed",
+        &[
+            "opt/brave.com/brave",
+            "var/lib/flatpak/app/com.brave.Browser",
+        ],
+    ),
+    (
+        "etc/opt/edge/policies/managed",
+        &[
+            "opt/microsoft/msedge",
+            "var/lib/flatpak/app/com.microsoft.Edge",
+        ],
+    ),
+    (
+        "var/lib/flatpak/extension/org.chromium.Chromium.Extension.kidwarden/{arch}/1/policies/managed",
+        &["var/lib/flatpak/app/org.chromium.Chromium"],
+    ),
 ];
 
-/// Dossiers de politiques des navigateurs installés (ou dont le dossier existe).
-pub fn targets(root: &Path) -> Vec<PathBuf> {
+/// Dossiers de politiques des navigateurs installés (ou dont le dossier existe, sauf
+/// s'il a été créé par le démon : `created`).
+pub fn targets(root: &Path, created: &[PathBuf]) -> Vec<PathBuf> {
     BROWSERS
         .iter()
-        .filter(|(dir, marks)| {
-            root.join(dir).is_dir() || marks.iter().any(|m| root.join(m).exists())
+        .map(|(dir, marks)| {
+            let dir = root.join(dir.replace("{arch}", std::env::consts::ARCH));
+            (dir, marks)
         })
-        .map(|(dir, _)| root.join(dir))
+        .filter(|(dir, marks)| {
+            (dir.is_dir() && !created.contains(dir)) || marks.iter().any(|m| root.join(m).exists())
+        })
+        .map(|(dir, _)| dir)
         .collect()
 }
 
@@ -69,14 +97,48 @@ mod tests {
     fn detection() {
         let root = std::env::temp_dir().join(format!("kidwarden-chr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        assert!(targets(&root).is_empty());
+        assert!(targets(&root, &[]).is_empty());
         std::fs::create_dir_all(root.join("opt/google/chrome")).unwrap();
         std::fs::create_dir_all(root.join("etc/brave/policies/managed")).unwrap();
         assert_eq!(
-            targets(&root),
+            targets(&root, &[]),
             [
                 root.join("etc/opt/chrome/policies/managed"),
                 root.join("etc/brave/policies/managed")
+            ]
+        );
+        // dossier créé par le démon : il ne signale pas un navigateur
+        assert_eq!(
+            targets(&root, &[root.join("etc/brave/policies/managed")]),
+            [root.join("etc/opt/chrome/policies/managed")]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn detection_flatpak() {
+        let root = std::env::temp_dir().join(format!("kidwarden-chrf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for app in [
+            "com.google.Chrome",
+            "com.brave.Browser",
+            "com.microsoft.Edge",
+            "org.chromium.Chromium",
+        ] {
+            std::fs::create_dir_all(root.join("var/lib/flatpak/app").join(app)).unwrap();
+        }
+        // Chromium : son Flatpak ne lit pas /etc/chromium mais une extension
+        let ext = format!(
+            "var/lib/flatpak/extension/org.chromium.Chromium.Extension.kidwarden/{}/1",
+            std::env::consts::ARCH
+        );
+        assert_eq!(
+            targets(&root, &[]),
+            [
+                root.join("etc/opt/chrome/policies/managed"),
+                root.join("etc/brave/policies/managed"),
+                root.join("etc/opt/edge/policies/managed"),
+                root.join(ext).join("policies/managed")
             ]
         );
         std::fs::remove_dir_all(&root).unwrap();

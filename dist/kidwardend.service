@@ -27,8 +27,9 @@ UMask=0022
 ProtectSystem=strict
 # /etc : configuration, politiques des navigateurs (/etc/firefox, /etc/chromium,
 # /etc/opt…) et magasin de certificats (/etc/pki, /etc/ssl, /etc/ca-certificates).
-# Ancres de Debian et Ubuntu, magasin généré d'openSUSE : s'ils existent.
-ReadWritePaths=/etc -/usr/local/share/ca-certificates -/var/lib/ca-certificates
+# Ancres de Debian et Ubuntu : si elles existent. /var/lib : magasin généré d'openSUSE,
+# extension du Flatpak de Chromium (/var/lib/flatpak, qui peut apparaître plus tard).
+ReadWritePaths=/etc /var/lib -/usr/local/share/ca-certificates
 # lecture des dossiers personnels : un compte sans dossier n'est pas proposé
 ProtectHome=read-only
 PrivateTmp=yes

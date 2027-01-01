@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "kidwarden-client"
-version = "0.1.0-rc.13"
+version = "0.1.0-rc.14"
 dependencies = [
  "kidwarden-core",
  "serde_json",
@@ -1817,7 +1817,7 @@ dependencies = [
 
 [[package]]
 name = "kidwarden-core"
-version = "0.1.0-rc.13"
+version = "0.1.0-rc.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -1826,7 +1826,7 @@ dependencies = [
 
 [[package]]
 name = "kidwarden-gui"
-version = "0.1.0-rc.13"
+version = "0.1.0-rc.14"
 dependencies = [
  "kidwarden-client",
  "kidwarden-core",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "kidwardenctl"
-version = "0.1.0-rc.13"
+version = "0.1.0-rc.14"
 dependencies = [
  "kidwarden-client",
  "kidwarden-core",
@@ -1850,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "kidwardend"
-version = "0.1.0-rc.13"
+version = "0.1.0-rc.14"
 dependencies = [
  "flate2",
  "kidwarden-client",

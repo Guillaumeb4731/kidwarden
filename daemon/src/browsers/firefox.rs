@@ -43,25 +43,52 @@ const VARIANTS: &[(&str, &[&str])] = &[
             "usr/bin/firefox-esr",
         ],
     ),
+    // le programme et non son dossier, que l'intégration de KDE crée sans LibreWolf
+    (
+        "etc/librewolf",
+        &[
+            "usr/lib/librewolf/librewolf",
+            "usr/lib64/librewolf/librewolf",
+            "usr/share/librewolf/librewolf",
+            "usr/bin/librewolf",
+        ],
+    ),
+    ("etc/zen", &["opt/zen-browser-bin"]),
 ];
 
-pub fn targets(root: &Path) -> Vec<Target> {
+pub fn targets(root: &Path, created: &[PathBuf]) -> Vec<Target> {
     let mut out = Vec::new();
     for (etc, marks) in VARIANTS {
         let etc_dir = root.join(etc);
-        if !etc_dir.is_dir() && !marks.iter().any(|m| root.join(m).exists()) {
+        let configured = etc_dir.is_dir() && !created.contains(&etc_dir);
+        if !configured && !marks.iter().any(|m| root.join(m).exists()) {
             continue;
         }
-        let distribution = marks
-            .iter()
-            .map(|m| root.join(m).join("distribution/policies.json"))
-            .find(|p| p.is_file());
         out.push(Target {
             policies: etc_dir.join("policies/policies.json"),
-            distribution,
+            distribution: distribution(root, marks),
         });
     }
     out
+}
+
+fn distribution(root: &Path, marks: &[&str]) -> Option<PathBuf> {
+    marks
+        .iter()
+        .map(|m| root.join(m))
+        .map(|m| match m.parent() {
+            Some(dir) if m.is_file() => dir.join("distribution/policies.json"),
+            _ => m.join("distribution/policies.json"),
+        })
+        .find(|p| p.is_file())
+}
+
+/// Fichier de la distribution du navigateur qui lit `policies`.
+pub fn distribution_of(root: &Path, policies: &Path) -> Option<PathBuf> {
+    VARIANTS
+        .iter()
+        .find(|(etc, _)| policies.starts_with(root.join(etc)))
+        .and_then(|(_, marks)| distribution(root, marks))
 }
 
 /// Module PKCS#11 de p11-kit : il donne à Firefox les autorités du magasin du
@@ -108,6 +135,10 @@ pub struct Applied {
     pub path: PathBuf,
     /// Le fichier n'existait pas : il est supprimé au retrait.
     pub created: bool,
+    /// Contenu repris de la distribution à la création (absent des états notés avant la
+    /// version 0.1.0-rc.14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<Value>,
     /// Valeur d'origine des clés changées (`None` : absente).
     pub previous: Vec<(Vec<String>, Option<Value>)>,
 }
@@ -189,6 +220,7 @@ pub fn apply(
     let mut st = state.unwrap_or_else(|| Applied {
         path: path.clone(),
         created: existing.is_none(),
+        base: None,
         previous: Vec::new(),
     });
     let mut doc = match existing {
@@ -197,13 +229,13 @@ pub fn apply(
             // supprimé à la main : on repart du fichier de la distribution
             st.created = true;
             st.previous.clear();
-            target
+            st.base = target
                 .distribution
                 .as_deref()
                 .map(read)
                 .transpose()?
-                .flatten()
-                .unwrap_or_else(|| json!({}))
+                .flatten();
+            st.base.clone().unwrap_or_else(|| json!({}))
         }
     };
     if !doc.is_object() {
@@ -260,11 +292,14 @@ pub fn remove(st: &Applied, distribution: Option<&Path>) -> io::Result<()> {
             prune(policies, p);
         }
     }
-    let base = distribution
-        .map(read)
-        .transpose()?
-        .flatten()
-        .unwrap_or_else(|| json!({}));
+    let base = match &st.base {
+        Some(b) => b.clone(),
+        None => distribution
+            .map(read)
+            .transpose()?
+            .flatten()
+            .unwrap_or_else(|| json!({})),
+    };
     let empty = doc.get("policies").is_none_or(|p| p == &json!({}))
         && doc.as_object().is_some_and(|m| m.len() <= 1);
     if st.created && (doc == base || empty) {
@@ -310,14 +345,14 @@ mod tests {
     #[test]
     fn detection() {
         let root = tmp("detection");
-        assert!(targets(&root).is_empty());
+        assert!(targets(&root, &[]).is_empty());
         fs::create_dir_all(root.join("usr/lib64/firefox/distribution")).unwrap();
         fs::write(
             root.join("usr/lib64/firefox/distribution/policies.json"),
             "{}",
         )
         .unwrap();
-        let t = targets(&root);
+        let t = targets(&root, &[]);
         assert_eq!(t.len(), 1);
         assert_eq!(
             t[0].policies,
