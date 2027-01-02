@@ -15,6 +15,7 @@ use kidwarden_core::i18n::Text;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
+use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -159,8 +160,24 @@ pub fn run(cmd: &str, args: &[&str]) -> Result<(), Text> {
     }
 }
 
+/// Rejoint l'espace réseau du système. pacman (7.1) lance les scripts des paquets dans un
+/// espace à part : `nft` n'y voit pas notre table, qui resterait en place après le retrait,
+/// et les comptes filtrés n'auraient plus de DNS.
+fn join_system_network() -> io::Result<()> {
+    let net = fs::File::open("/proc/1/ns/net")?;
+    // SAFETY: le descripteur est ouvert et valable pendant l'appel ; seul le fil courant,
+    // celui qui lance ensuite les commandes, change d'espace réseau.
+    match unsafe { libc::setns(net.as_raw_fd(), libc::CLONE_NEWNET) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 pub fn uninstall() -> Result<(), Text> {
     let mut errors = Vec::new();
+    if let Err(e) = join_system_network() {
+        errors.push(Text::ctx("/proc/1/ns/net", e));
+    }
     if let Err(e) = crate::hours::unlock_all() {
         errors.push(e);
     }
