@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 1.0.0-rc.3 (2027-01-02)
 
 - Settings from the 0.1.0 versions are no longer converted: the daemon refuses their
   configuration file, and so does importing one. Settings saved by 1.0.0-rc.1 and rc.2 still
