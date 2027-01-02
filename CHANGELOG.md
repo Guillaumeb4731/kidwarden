@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## 0.1.0-rc.16 (2027-01-02)
+
+- Fixed: on Arch and CachyOS, removing KidWarden left its firewall rules in place until the
+  next restart, and filtered accounts could no longer open websites.
+
 ## 0.1.0-rc.15 (2027-01-01)
 
 - Fixed: adult Blogspot blogs were not blocked, although the filtering lists name millions
