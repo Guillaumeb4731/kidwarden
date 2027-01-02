@@ -19,8 +19,8 @@ install -Dm644 "$src/dist/kidwarden-dnscrypt@.service" "$d/usr/lib/systemd/syste
 install -Dm644 "$src/dist/org.kidwarden.policy" "$d/usr/share/polkit-1/actions/org.kidwarden.policy"
 # entrée de menu des comptes limités : sans l'interface, donc avec sa propre icône
 install -Dm644 "$src/dist/kidwarden-time-left.desktop" "$d/usr/share/applications/kidwarden-time-left.desktop"
-install -Dm644 "$src/gui/icons/icon.svg" "$d/usr/share/icons/hicolor/scalable/apps/kidwarden-time-left.svg"
-install -Dm644 "$src/gui/icons/icon.png" "$d/usr/share/icons/hicolor/256x256/apps/kidwarden-time-left.png"
+install -Dm644 "$src/gui/icons/time-left.svg" "$d/usr/share/icons/hicolor/scalable/apps/kidwarden-time-left.svg"
+install -Dm644 "$src/gui/icons/time-left.png" "$d/usr/share/icons/hicolor/256x256/apps/kidwarden-time-left.png"
 install -Dm644 "$src/README.md" "$d/usr/share/doc/kidwarden/README.md"
 install -Dm644 "$src/LICENSE" "$d/usr/share/licenses/kidwarden/LICENSE"
 
