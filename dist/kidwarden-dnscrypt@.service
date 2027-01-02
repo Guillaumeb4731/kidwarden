@@ -1,23 +1,25 @@
 [Unit]
-Description=KidWarden, résolveur DNS filtrant (dnscrypt-proxy)
+Description=KidWarden, résolveur DNS filtrant du profil %i (dnscrypt-proxy)
 Documentation=https://github.com/Guillaumeb4731/kidwarden
 After=network.target
 Before=nss-lookup.target
 # Pas de section [Install] : kidwardend démarre, redémarre et arrête ce service
 # selon la configuration (/etc/kidwarden/kidwarden.toml) et écrit ses fichiers
-# dans /var/lib/kidwarden/dnscrypt.
+# dans /var/lib/kidwarden/dnscrypt/%i. Un service par profil de filtrage.
 
 [Service]
 # cherché dans /usr/local/sbin, /usr/local/bin, /usr/sbin et /usr/bin
-ExecStart=dnscrypt-proxy -config /var/lib/kidwarden/dnscrypt/dnscrypt-proxy.toml
+ExecStart=dnscrypt-proxy -config /var/lib/kidwarden/dnscrypt/%i/dnscrypt-proxy.toml
 Restart=on-failure
 RestartSec=5
 NonBlocking=true
+# même compte éphémère pour tous les profils : ils partagent la liste des résolveurs
 DynamicUser=yes
+User=kidwarden-dnscrypt
 # liste publique des résolveurs (public-resolvers.md) et journaux éventuels
 CacheDirectory=kidwarden-dnscrypt
-LogsDirectory=kidwarden-dnscrypt
-# écoute sur le port 54
+LogsDirectory=kidwarden-dnscrypt kidwarden-dnscrypt/%i
+# écoute sur un port réservé (225 à 240)
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ProtectSystem=strict

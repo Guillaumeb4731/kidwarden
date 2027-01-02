@@ -1,10 +1,12 @@
 <script lang="ts">
-  // Page « Catégories » : mode de filtrage et catégories cochées.
+  // Onglet « Catégories » d'un profil : mode de filtrage et catégories cochées.
   import { S } from "../lib/store.svelte.ts";
   import type { Category } from "../lib/types.ts";
   import { count } from "../lib/format.ts";
   import Switch from "../components/Switch.svelte";
   import { m, tx } from "../lib/i18n.ts";
+
+  let { id }: { id: string } = $props();
 
   const names = (list: Category[]) => list.map((c) => c.name);
   const missing = (name: string): Category => ({
@@ -12,13 +14,13 @@
     blacklist: !white, whitelist: white, default_selected: false, available: false, entries: 0,
   });
 
-  const filtering = $derived(S.config.filtering);
+  const filtering = $derived(S.config.profiles[id]);
   const white = $derived(filtering.mode === "whitelist");
   const key = $derived(white ? "whitelist" : "blacklist"); // même nom dans la configuration et le catalogue
   const selected = $derived(new Set(filtering[key]));
 
   // Cochée, ou cochée au dernier enregistrement : pour pouvoir revenir sur un décochage.
-  const chosen = $derived(new Set([...filtering[key], ...S.saved.filtering[key]]));
+  const chosen = $derived(new Set([...filtering[key], ...(S.saved.profiles[id]?.[key] ?? [])]));
 
   // Une fois les listes téléchargées, une catégorie qui n'y est pas ne s'affiche que choisie ;
   // même inconnue du catalogue (disparue des listes), sinon on ne pourrait pas la décocher.
@@ -43,17 +45,15 @@
   const toggle = (name: string) => select(selected.has(name) ? [...selected].filter((n) => n !== name) : [...selected, name]);
 </script>
 
-<h1>{m.pages.categories}</h1>
-<p class="lead">{white ? m.categories.leadWhite : m.categories.leadBlack}</p>
-
 <div class="segmented">
   <button class={{ active: !white }} onclick={() => (filtering.mode = "blacklist")}>{m.categories.blacklist}</button>
   <button class={{ active: white }} onclick={() => (filtering.mode = "whitelist")}>{m.categories.whitelist}</button>
 </div>
+<p class="muted small">{white ? m.categories.leadWhite : m.categories.leadBlack}</p>
 
 {#if white}
   <div class="card">
-    <Switch label={m.categories.strict} hint={m.categories.strictHint} bind:checked={S.config.filtering.strict_whitelist} />
+    <Switch label={m.categories.strict} hint={m.categories.strictHint} bind:checked={filtering.strict_whitelist} />
   </div>
 {/if}
 

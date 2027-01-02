@@ -23,6 +23,8 @@ réglages des navigateurs, pour chaque compte de l'ordinateur.
 - **Filtrage web** : listes noires par catégorie (adulte, logiciels malveillants,
   hameçonnage…), vos propres sites et adresses IP bloqués ou permis, ou une liste
   blanche seule.
+- **Un profil par enfant** : trois profils prêts à l'emploi (Enfant, Collégien et Ado), à
+  modifier, à copier et à donner à chaque compte.
 - **Temps d'écran** : plages horaires pour chaque jour, temps de session et temps web
   maximum, avec des avertissements à l'écran avant la fin. « Mon temps restant », dans le
   menu des applications, dit à l'enfant ce qu'il lui reste.
@@ -34,7 +36,7 @@ réglages des navigateurs, pour chaque compte de l'ordinateur.
   passe d'un administrateur.
 - **Quatre langues** : français, anglais, espagnol et italien.
 
-![Filtrage web dans KidWarden : choix des catégories bloquées](docs/images/categories-fr.png)
+![Profils de filtrage de KidWarden : Enfant, Collégien et Ado](docs/images/profiles-fr.png)
 
 ## Installation
 
@@ -65,9 +67,10 @@ réglages sont gardés.
 
 1. Ouvrez **KidWarden** depuis le menu des applications et entrez le mot de passe d'un
    administrateur.
-2. Vérifiez les catégories bloquées. Le filtrage démarre de lui-même après
-   l'installation, une fois les listes téléchargées. Il s'applique à tous les comptes,
-   sauf aux administrateurs. **Privilégier** permet de changer ce choix compte par compte.
+2. Dans **Comptes et horaires**, choisissez un profil de filtrage pour chaque enfant :
+   Enfant, Collégien, Ado ou un profil à vous. Le filtrage démarre de lui-même après
+   l'installation, une fois les listes téléchargées. Il s'applique à tous les comptes, sauf
+   aux administrateurs, avec le profil Collégien tant que vous n'en choisissez pas un autre.
 3. Activez les limites de temps pour le compte de votre enfant et réglez ses horaires.
 
 Votre enfant doit avoir son propre compte, sans droits d'administrateur. Les comptes

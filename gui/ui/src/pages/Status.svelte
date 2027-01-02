@@ -6,6 +6,7 @@
   import DnsCard from "../components/DnsCard.svelte";
   import FirewallCard from "../components/FirewallCard.svelte";
   import BrowsersCard from "../components/BrowsersCard.svelte";
+  import AccountsCard from "../components/AccountsCard.svelte";
   import FeatureCard from "../components/FeatureCard.svelte";
   import BootCard from "../components/BootCard.svelte";
 </script>
@@ -29,13 +30,14 @@
   <div class="banner warn">{m.nobodyFiltered}</div>
 {/if}
 
+<AccountsCard />
 <DnsCard dns={S.status.dns} />
 {#if S.status.firewall.managed}<FirewallCard firewall={S.status.firewall} />{/if}
 {#if S.status.browsers.managed}<BrowsersCard browsers={S.status.browsers} />{/if}
 
 <div class="cards">
   <FeatureCard title={m.status.filtering} bind:on={S.config.filtering.enabled}
-    text={S.config.filtering.mode === "blacklist" ? m.status.filteringBlack : m.status.filteringWhite} />
+    text={m.status.filteringText} />
   <FeatureCard title={m.status.doh} bind:on={S.config.browsers.block_doh}
     text={m.status.dohText} />
   <FeatureCard title={m.status.auto} bind:on={S.config.updates.auto}

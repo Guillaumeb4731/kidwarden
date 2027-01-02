@@ -139,7 +139,7 @@ KidWarden, les deux se disputent l'adresse du résolveur.
 
 ```sh
 sudo install -m755 kidwardend kidwardenctl kidwarden /usr/bin/
-sudo install -m644 dist/kidwardend.service dist/kidwarden-dnscrypt.service \
+sudo install -m644 dist/kidwardend.service dist/kidwarden-dnscrypt@.service \
     dist/kidwarden-firewall.service /etc/systemd/system/
 sudo install -m644 dist/org.kidwarden.policy /usr/share/polkit-1/actions/
 sudo install -m644 dist/kidwarden.desktop /usr/share/applications/
@@ -147,6 +147,6 @@ sudo install -m644 gui/icons/icon.png /usr/share/icons/hicolor/256x256/apps/kidw
 sudo systemctl daemon-reload && sudo systemctl enable --now kidwardend
 ```
 
-Le résolveur demande le paquet `dnscrypt-proxy`. `kidwarden-dnscrypt.service` ne
+Le résolveur demande le paquet `dnscrypt-proxy`. `kidwarden-dnscrypt@.service` ne
 s'active pas : c'est le démon qui le démarre. Sur une machine où CTparental est
 installé, arrêter d'abord `CTparentaldnscrypt-proxy`, qui écoute sur la même adresse.

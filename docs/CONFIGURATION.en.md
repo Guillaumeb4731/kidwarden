@@ -11,26 +11,34 @@ backing up settings, copying them to another computer or remote administration.
 The file is `/etc/kidwarden/kidwarden.toml`. Example:
 
 ```toml
-version = 1
+version = 2
 
 [filtering]
 enabled = true
-mode = "blacklist"
-blacklist = ["adult", "malware", "phishing"]
-blocked_domains = ["example.com"]
-allowed_domains = ["wikipedia.org"]
+default_profile = "collegien"
 
-[safesearch]
+[profiles.enfant]
+mode = "whitelist"
+whitelist = ["kidwarden_systeme", "liste_bu"]
+allowed_domains = ["lumni.fr", "vikidia.org"]
+
+[profiles.collegien]
+mode = "blacklist"
+blacklist = ["adult", "malware", "phishing", "social_networks"]
+blocked_domains = ["example.com"]
+
+[profiles.collegien.safesearch]
 google = true
 youtube = true
 
 [time_limits]
 enabled = true
 
-[users.child]
+[users.lea]
+profile = "enfant"
 time_limits = true
 
-[users.child.schedule.monday]
+[users.lea.schedule.monday]
 minutes = 120
 web_minutes = 60
 hours = ["08:00-12:00", "14:00-20:00"]
@@ -43,6 +51,24 @@ A missing key takes its default value. An unknown key is rejected.
 | Key | Default | Purpose |
 |---|---|---|
 | `enabled` | `true` | turns filtering on |
+| `default_profile` | `"collegien"` | profile of filtered accounts for which none is chosen |
+
+### Profiles: `[profiles.ID]`
+
+A profile is a set of filtering rules, given to one or more accounts. `ID` is made of
+lower-case letters, digits and `_`, 32 characters at most. There can be 16 profiles. Three
+are supplied; you can edit, copy and reset them, but not delete them. The daemon restores any
+that is missing from the file:
+
+| Profile | Shown as | Rules |
+|---|---|---|
+| `enfant` | Child | allowlist: a few French sites for children and the allowed sites of the Toulouse list |
+| `collegien` | Preteen | blocklist: 34 categories, including social networks, messaging and forums |
+| `ado` | Teen | blocklist: 29 categories, including adult and malicious sites |
+
+| Key | Default | Purpose |
+|---|---|---|
+| `name` | missing | displayed name, 40 characters at most |
 | `mode` | `"blacklist"` | `"blacklist"`: everything is allowed except what is blocked; `"whitelist"`: everything is blocked except what is allowed |
 | `blacklist` | 29 categories | categories blocked in blocklist mode |
 | `whitelist` | `[]` | categories allowed in allowlist mode |
@@ -50,14 +76,18 @@ A missing key takes its default value. An unknown key is rejected.
 | `allowed_domains` | `[]` | sites that are always allowed, with their subdomains |
 | `strict_whitelist` | `false` | in allowlist mode, also rejects direct access by IP address |
 | `allowed_addresses` | `[]` | addresses or networks that can always be reached, for example `"192.168.1.20"` or `"192.168.1.0/24"` |
-| `blocked_addresses` | `[]` | addresses or networks blocked for filtered accounts; they take priority over allowed addresses |
+| `blocked_addresses` | `[]` | blocked addresses or networks; they take priority over allowed addresses |
 
 `kidwardenctl categories` lists the category names and descriptions.
 
-### Safe search: `[safesearch]`
+### Safe search: `[profiles.ID.safesearch]`
 
 `google`, `youtube`, `bing`, `duckduckgo`, `qwant`, `brave`, `ecosia` and `lilo` are all
 `true` by default.
+
+Browser policies apply to the whole computer. They therefore enforce safe search on Google
+and YouTube only if every profile in use asks for it. Otherwise only the DNS filter enforces
+it, for the accounts concerned.
 
 ### Browsers: `[browsers]`
 
@@ -72,7 +102,7 @@ A missing key takes its default value. An unknown key is rejected.
 | Key | Default | Purpose |
 |---|---|---|
 | `servers` | `["google", "cloudflare"]` | servers to use, by their name in the [dnscrypt-proxy public list](https://dnscrypt.info/public-servers); 1 to 16 |
-| `log` | `false` | logs requests in `/var/log/kidwarden-dnscrypt` |
+| `log` | `false` | logs requests, in one folder per profile in `/var/log/kidwarden-dnscrypt` |
 
 ### List updates: `[updates]`
 
@@ -95,10 +125,11 @@ The default local networks are `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
 
 | Key | Default | Purpose |
 |---|---|---|
+| `profile` | default profile | filtering profile of this account; giving one to an administrator filters them |
 | `privileged` | depends on the account's rights | `true`: this account is not filtered; `false`: it is |
 | `time_limits` | `false` | applies time limits to this account, if `[time_limits]` is on |
 
-Without the `privileged` key, an administrator (member of `wheel`, `sudo` or `admin`) is
+Without the `profile` and `privileged` keys, an administrator (member of `wheel`, `sudo` or `admin`) is
 not filtered and other accounts are. An account that loses its rights is filtered again
 within a minute. `time_limits` has no effect on an administrator.
 
@@ -106,10 +137,9 @@ The guest account and accounts from a directory (LDAP, Active Directory, systemd
 filtered from their first connection. A directory account appears in the interface once it
 has logged in; time limits close its sessions without locking its password.
 
-The `[privileged]` section of versions up to 0.1.0-rc.4 is converted at startup.
+### Limits for each day: `[users.NAME.schedule.DAY]`
 
-Limits are set for each day in `[users.NAME.schedule.DAY]`, from `monday` to `sunday`. A
-missing day has no limit.
+`DAY` goes from `monday` to `sunday`. A missing day has no limit.
 
 | Key | Purpose |
 |---|---|
@@ -130,14 +160,25 @@ missing day has no limit.
 | Command | Purpose |
 |---|---|
 | `status` | daemon and filtering status |
-| `categories`, `users` | known categories, accounts on this computer |
+| `categories` | known categories |
+| `users` | accounts on this computer and their profile |
+| `user NAME profile ID` | gives a profile to an account |
+| `user NAME default` | removes this choice: default profile, or no filtering for an administrator |
+| `user NAME unfiltered` | does not filter this account |
+| `profiles` | profiles, their mode and the accounts that use them |
+| `profile show ID` | shows a profile |
+| `profile copy ID NEW [NAME]` | copies a profile under a new identifier |
+| `profile rename ID NAME` | changes the displayed name |
+| `profile delete ID` | deletes an added profile nobody uses |
+| `profile reset ID` | restores a supplied profile as first installed |
+| `profile default ID` | chooses the default profile |
+| `profile mode ID blacklist\|whitelist` | changes the mode of a profile |
+| `profile strict ID on\|off` | turns the strict allowlist of a profile on or off |
 | `config show` | shows the configuration |
 | `config check FILE` | checks a file without applying it |
 | `config apply FILE` | checks then applies a file |
 | `config edit` | edits the configuration in `$EDITOR` |
 | `filter on\|off` | turns filtering on or suspends it |
-| `mode blacklist\|whitelist` | changes the filtering mode |
-| `strict on\|off` | turns the strict allowlist on or off |
 | `time-limits on\|off` | turns time limits on or suspends them |
 | `lists`, `lists update` | list status, immediate update |
 | `dns`, `firewall`, `browsers`, `safesearch` | status of each part |

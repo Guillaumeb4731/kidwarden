@@ -73,6 +73,11 @@ async fn connect(path: &Path) -> (Client, Response) {
     Client::connect(path).await.unwrap()
 }
 
+/// Le profil par défaut.
+fn profile(config: &mut Config) -> &mut kidwarden_core::config::Profile {
+    config.profiles.get_mut("collegien").unwrap()
+}
+
 #[tokio::test]
 async fn sans_autorisation_la_configuration_est_refusee() {
     let d = Daemon::start("refus", false).await;
@@ -95,9 +100,14 @@ async fn sans_autorisation_la_configuration_est_refusee() {
         c.call(&Request::Status).await.unwrap(),
         Response::Status(_)
     ));
-    let Response::Catalog { categories } = c.call(&Request::Catalog).await.unwrap() else {
+    let Response::Catalog {
+        categories,
+        profiles,
+    } = c.call(&Request::Catalog).await.unwrap()
+    else {
         panic!()
     };
+    assert_eq!(profiles, kidwarden_core::config::shipped_profiles());
     let adult = categories.iter().find(|c| c.name == "adult").unwrap();
     assert!(!adult.available, "rien de téléchargé");
     let Response::Status(st) = c.call(&Request::Status).await.unwrap() else {
@@ -161,7 +171,7 @@ async fn lecture_modification_conflit_et_validation() {
     };
     assert_eq!(revision, 1);
     config.filtering.enabled = false;
-    config.filtering.blocked_domains = vec!["Exemple.COM".into()];
+    profile(&mut config).blocked_domains = vec!["Exemple.COM".into()];
     let r = a
         .call(&Request::SetConfig {
             config: config.clone(),
@@ -195,7 +205,7 @@ async fn lecture_modification_conflit_et_validation() {
 
     // configuration invalide : refusée avec le détail
     let mut bad = config.clone();
-    bad.filtering.blacklist.push("nimporte".into());
+    profile(&mut bad).blacklist.push("nimporte".into());
     bad.users
         .insert("compte-inexistant-xyz".into(), Default::default());
     let r = a
@@ -227,7 +237,13 @@ async fn lecture_modification_conflit_et_validation() {
     };
     assert_eq!(s.revision, 3);
     assert_eq!(s.config_error, None);
-    assert_eq!(s.mode, kidwarden_core::config::Mode::Whitelist);
+    let Response::Config { mut config, .. } = b.call(&Request::GetConfig).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        profile(&mut config).mode,
+        kidwarden_core::config::Mode::Whitelist
+    );
 
     // la connexion reste utilisable
     let r = b.call(&Request::Hello).await.unwrap();
@@ -256,7 +272,7 @@ async fn fichiers_du_resolveur() {
     .unwrap();
     std::os::unix::fs::symlink("gen-1", dir.join("lists/current")).unwrap();
     let d = Daemon::start_in(dir, true).await;
-    let blocked = d.dir.join("dns/blocked-names.txt");
+    let blocked = d.dir.join("dns/collegien/blocked-names.txt");
     let wait = |want: &'static str| {
         let blocked = blocked.clone();
         async move {
@@ -271,7 +287,7 @@ async fn fichiers_du_resolveur() {
     };
     wait("x.com\ny.com\n*.blogspot.*\n*.adult\n*.porn\n*.sex\n*.xxx\n").await;
     // dnscrypt-proxy.toml est écrit en dernier, après les listes
-    let toml_path = d.dir.join("dns/dnscrypt-proxy.toml");
+    let toml_path = d.dir.join("dns/collegien/dnscrypt-proxy.toml");
     for _ in 0..200 {
         if toml_path.exists() {
             break;
@@ -279,16 +295,24 @@ async fn fichiers_du_resolveur() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     let toml = std::fs::read_to_string(&toml_path).unwrap();
-    assert!(toml.contains("listen_addresses = [\"127.0.0.10:54\""));
+    assert!(toml.contains("listen_addresses = [\"127.0.0.10:226\""));
 
     let (mut c, _) = connect(&d.socket()).await;
-    let Response::Status(st) = c.call(&Request::Status).await.unwrap() else {
-        panic!()
+    let mut tries = 0..200;
+    let st = loop {
+        let Response::Status(st) = c.call(&Request::Status).await.unwrap() else {
+            panic!()
+        };
+        // l'état suit de peu l'écriture des fichiers
+        if st.dns.applied.is_some() || tries.next().is_none() {
+            break st;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
     };
     assert!(st.dns.wanted);
-    // 29 catégories par défaut, une seule téléchargée ici
+    // 34 catégories dans le profil par défaut, une seule téléchargée ici
     assert_eq!(st.dns.blocked, 7);
-    assert_eq!(st.dns.missing.len(), 28);
+    assert_eq!(st.dns.missing.len(), 33);
 
     let Response::Config {
         mut config,
@@ -297,8 +321,8 @@ async fn fichiers_du_resolveur() {
     else {
         panic!()
     };
-    config.filtering.blacklist = vec!["adult".into()];
-    config.filtering.blocked_domains = vec!["perso.fr".into()];
+    profile(&mut config).blacklist = vec!["adult".into()];
+    profile(&mut config).blocked_domains = vec!["perso.fr".into()];
     assert!(matches!(
         c.call(&Request::SetConfig { config, revision })
             .await
@@ -313,7 +337,7 @@ async fn fichiers_du_resolveur() {
 async fn categorie_disparue() {
     let d = Daemon::start("categorie", true).await;
     let text = std::fs::read_to_string(d.config_file()).unwrap();
-    let text = text.replacen("blacklist = [", "blacklist = [\n    \"ossi\",", 1);
+    let text = text.replace("blacklist = [", "blacklist = [\n    \"ossi\",");
     std::fs::write(d.config_file(), text).unwrap();
     let (mut c, _) = connect(&d.socket()).await;
     let Response::Config {
@@ -323,7 +347,7 @@ async fn categorie_disparue() {
     else {
         panic!()
     };
-    assert!(config.filtering.blacklist.contains(&"ossi".to_owned()));
+    assert!(profile(&mut config).blacklist.contains(&"ossi".to_owned()));
     config.updates.interval_days = 3;
     let saved = c
         .call(&Request::SetConfig {
@@ -336,7 +360,7 @@ async fn categorie_disparue() {
         panic!("{saved:?}")
     };
     // une autre catégorie inconnue reste refusée
-    config.filtering.blacklist.push("inconnue".into());
+    profile(&mut config).blacklist.push("inconnue".into());
     let refused = Request::CheckConfig {
         config: config.clone(),
     };
@@ -345,7 +369,7 @@ async fn categorie_disparue() {
         Response::Invalid { issues } if issues.len() == 1
     ));
     // une fois retirée, elle ne revient pas
-    config.filtering.blacklist = vec!["adult".into()];
+    profile(&mut config).blacklist = vec!["adult".into()];
     let saved = c.call(&Request::SetConfig { config, revision }).await;
     assert!(matches!(saved, Ok(Response::Saved { .. })));
 }

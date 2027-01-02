@@ -48,8 +48,6 @@ kidwardend --setup || :
 if [ "$1" -eq 1 ]; then
     systemctl enable --now kidwardend.service || :
 else
-    # réactivé s'il l'est : une ancienne version n'activait pas kidwarden-firewall.service
-    if systemctl is-enabled -q kidwardend.service; then systemctl enable kidwardend.service || :; fi
     systemctl try-restart kidwardend.service || :
 fi
 
@@ -63,20 +61,23 @@ fi
 %postun
 systemctl daemon-reload || :
 if [ "$1" -eq 0 ]; then
-    rm -rf /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt
+    rm -rf /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt \
+        /var/cache/private/kidwarden-dnscrypt /var/log/private/kidwarden-dnscrypt
 fi
 
 %files
 /usr/bin/kidwardend
 /usr/bin/kidwardenctl
 /usr/lib/systemd/system/kidwardend.service
-/usr/lib/systemd/system/kidwarden-dnscrypt.service
+/usr/lib/systemd/system/kidwarden-dnscrypt@.service
 /usr/lib/systemd/system/kidwarden-firewall.service
 /usr/share/polkit-1/actions/org.kidwarden.policy
 /usr/share/applications/kidwarden-time-left.desktop
 /usr/share/icons/hicolor/scalable/apps/kidwarden-time-left.svg
 /usr/share/icons/hicolor/256x256/apps/kidwarden-time-left.png
+%dir /usr/share/doc/kidwarden
 %doc /usr/share/doc/kidwarden/README.md
+%dir /usr/share/licenses/kidwarden
 %license /usr/share/licenses/kidwarden/LICENSE
 
 %files gui

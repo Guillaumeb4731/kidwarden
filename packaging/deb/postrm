@@ -5,7 +5,8 @@ case "$1" in
         systemctl daemon-reload || true
         ;;
     purge)
-        rm -rf /etc/kidwarden /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt
+        rm -rf /etc/kidwarden /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt \
+        /var/cache/private/kidwarden-dnscrypt /var/log/private/kidwarden-dnscrypt
         systemctl daemon-reload || true
         ;;
 esac

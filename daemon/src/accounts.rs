@@ -69,16 +69,32 @@ pub fn read(config: &Config) -> Result<Accounts, Text> {
 }
 
 impl Accounts {
-    /// Les uid à filtrer : tous ceux de comptes humains, sauf les privilégiés.
-    pub fn filtered_uids(&self, config: &Config) -> Vec<UidRange> {
+    /// Les uid à filtrer, par profil : tous ceux de comptes humains, sauf les privilégiés.
+    pub fn profile_uids(&self, config: &Config) -> BTreeMap<String, Vec<UidRange>> {
         let subuid = fs::read_to_string("/etc/subuid").unwrap_or_default();
-        users::filtered_uids(
+        users::profile_uids(
             &self.users,
-            |u| config.is_privileged(u),
+            |u| config.profile_of(u),
+            &config.filtering.default_profile,
             &self.passwd,
             &subuid,
             &self.login_defs,
         )
+        .into_iter()
+        .map(|(p, r)| (p.to_owned(), r))
+        .collect()
+    }
+
+    /// Profils des comptes filtrés qui ont une session.
+    pub fn connected_profiles(&self, config: &Config) -> BTreeSet<String> {
+        let all = self.profile_uids(config);
+        let inside =
+            |ranges: &[UidRange], uid| ranges.iter().any(|(a, b)| (*a..=*b).contains(&uid));
+        let sessions = sessions();
+        all.into_iter()
+            .filter(|(_, ranges)| sessions.iter().any(|u| inside(ranges, *u)))
+            .map(|(p, _)| p)
+            .collect()
     }
 
     /// gid principal d'un compte, et s'il est de la machine (dans /etc/passwd).

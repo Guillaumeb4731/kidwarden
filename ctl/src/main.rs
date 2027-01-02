@@ -5,13 +5,16 @@
 //! d'un administrateur) ; root est autorisé d'office. Sans agent polkit dans la
 //! session (connexion ssh par exemple), un agent texte `pkttyagent` est lancé.
 
+mod profiles;
 mod texts;
 mod time_left;
 
 use kidwarden_client::Client;
 use kidwarden_core::config::{Config, Context, Mode};
 use kidwarden_core::i18n::Text;
-use kidwarden_core::protocol::{ErrorCode, Request, Response};
+use kidwarden_core::protocol::{ErrorCode, Request, Response, SystemUser};
+use kidwarden_core::texts::no_such_profile;
+use profiles::Choice;
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -218,6 +221,28 @@ impl Session {
         self.set(config, revision).await
     }
 
+    async fn users(&mut self) -> Res<Vec<SystemUser>> {
+        match self.call(Request::ListUsers).await? {
+            Response::Users { users } => Ok(users),
+            other => Err(unexpected(&other)),
+        }
+    }
+
+    /// `user NOM …` : choisit le profil d'un compte.
+    async fn assign(&mut self, name: &str, choice: Choice<'_>) -> Res<()> {
+        let users = self.users().await?;
+        let user = users
+            .iter()
+            .find(|u| u.name == name)
+            .ok_or_else(|| t::no_such_account(name))?;
+        let (mut config, revision) = self.get().await?;
+        profiles::assign(&mut config, user, &choice)?;
+        let now = filtering_of(&config, user);
+        self.set(config, revision).await?;
+        println!("{}", Text::ctx(name, now));
+        Ok(())
+    }
+
     async fn command(&mut self, words: &[&str]) -> Res<()> {
         match words {
             ["status"] => {
@@ -228,9 +253,13 @@ impl Session {
                 row(t::l_daemon(), t::since(&s.daemon_version, s.uptime_secs));
                 row(t::l_config(), t::revision(&s.config_path, s.revision));
                 row(t::l_filtering(), on(s.filtering_enabled));
-                row(t::l_mode(), mode_name(s.mode));
                 row(t::l_hours(), on(s.time_limits_enabled));
                 row(t::l_resolver(), dns_summary(&s.dns));
+                if !s.dns.profiles.is_empty() {
+                    let ids: Vec<&str> =
+                        s.dns.profiles.iter().map(|p| p.profile.as_str()).collect();
+                    row(t::l_profiles(), ids.join(", "));
+                }
                 row(t::l_firewall(), firewall_summary(&s.firewall));
                 row(t::l_browsers(), browsers_summary(&s.browsers));
                 row(t::l_redirections(), safesearch_summary(&s.safesearch));
@@ -243,7 +272,8 @@ impl Session {
                 Ok(())
             }
             ["categories"] => {
-                let Response::Catalog { categories } = self.call(Request::Catalog).await? else {
+                let Response::Catalog { categories, .. } = self.call(Request::Catalog).await?
+                else {
                     return Err(t::unexpected_answer());
                 };
                 for c in categories {
@@ -401,9 +431,8 @@ impl Session {
                 Ok(())
             }
             ["users"] => {
-                let Response::Users { users } = self.call(Request::ListUsers).await? else {
-                    return Err(t::unexpected_answer());
-                };
+                let users = self.users().await?;
+                let (config, _) = self.get().await?;
                 for u in users {
                     let admin = if u.admin {
                         t::administrator()
@@ -412,10 +441,54 @@ impl Session {
                     };
                     println!(
                         "{}",
-                        format!("{:<20} {:<6} {admin}", u.name, u.uid).trim_end()
+                        format!(
+                            "{:<20} {:<6} {:<20} {admin}",
+                            u.name,
+                            u.uid,
+                            filtering_of(&config, &u).to_string()
+                        )
+                        .trim_end()
                     );
                 }
                 Ok(())
+            }
+            ["user", name, "profile", id] => self.assign(name, Choice::Profile(id)).await,
+            ["user", name, "default"] => self.assign(name, Choice::Default).await,
+            ["user", name, "unfiltered"] => self.assign(name, Choice::Unfiltered).await,
+            ["profiles"] => {
+                let users = self.users().await?;
+                let (config, _) = self.get().await?;
+                for line in profiles::list(&config, &users) {
+                    println!("{line}");
+                }
+                println!("\n{}", t::default_mark());
+                Ok(())
+            }
+            ["profile", "show", id] => {
+                let (config, _) = self.get().await?;
+                let p = config
+                    .profiles
+                    .get(*id)
+                    .ok_or_else(|| no_such_profile(id))?;
+                print!("{}", p.to_toml(id));
+                Ok(())
+            }
+            ["profile", rest @ ..] => {
+                // commande fausse : le dire avant de demander un mot de passe
+                let probe = profiles::change(&mut Config::default(), &Default::default(), rest);
+                if probe.is_none() {
+                    return Err(unknown_command(words));
+                }
+                let Response::Catalog {
+                    profiles: shipped, ..
+                } = self.call(Request::Catalog).await?
+                else {
+                    return Err(t::unexpected_answer());
+                };
+                let (mut config, revision) = self.get().await?;
+                profiles::change(&mut config, &shipped, rest)
+                    .unwrap_or_else(|| Err(unknown_command(words)))?;
+                self.set(config, revision).await
             }
             ["config", "show"] => {
                 let (config, _) = self.get().await?;
@@ -438,27 +511,11 @@ impl Session {
                 let on = *v == "on";
                 self.modify(|c| c.filtering.enabled = on).await
             }
-            ["mode", m @ ("blacklist" | "whitelist")] => {
-                let mode = if *m == "blacklist" {
-                    Mode::Blacklist
-                } else {
-                    Mode::Whitelist
-                };
-                self.modify(|c| c.filtering.mode = mode).await
-            }
-            ["strict", v @ ("on" | "off")] => {
-                let on = *v == "on";
-                self.modify(|c| c.filtering.strict_whitelist = on).await
-            }
             ["time-limits", v @ ("on" | "off")] => {
                 let on = *v == "on";
                 self.modify(|c| c.time_limits.enabled = on).await
             }
-            _ => {
-                let usage = t::usage();
-                Err(t::unknown_command(&words.join(" "))
-                    .map(|l, s| format!("{s}\n{}", usage.get(l))))
-            }
+            _ => Err(unknown_command(words)),
         }
     }
 
@@ -618,6 +675,19 @@ fn browsers_summary(b: &kidwarden_core::protocol::BrowsersStatus) -> Text {
     }
 }
 
+fn unknown_command(words: &[&str]) -> Text {
+    let usage = t::usage();
+    t::unknown_command(&words.join(" ")).map(|l, s| format!("{s}\n{}", usage.get(l)))
+}
+
+/// Profil d'un compte, ou « sans filtrage ».
+fn filtering_of(c: &Config, user: &SystemUser) -> Text {
+    match c.profile_of(user) {
+        Some(id) => Text::raw(id),
+        None => t::unfiltered(),
+    }
+}
+
 fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> Text {
     let names: Vec<&str> = r
         .engines
@@ -640,12 +710,27 @@ fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> Text {
 fn print_dns(d: &kidwarden_core::protocol::DnsStatus) {
     row(t::l_resolver(), dns_summary(d));
     if let Some(s) = &d.service {
-        row(t::l_service(), Text::ctx("kidwarden-dnscrypt", s));
+        row(t::l_service(), Text::ctx("kidwarden-dnscrypt@", s));
     }
     row(t::l_listen(), d.listen.join(", "));
     row(t::l_rules(), date(d.applied));
     row(t::l_blocked(), d.blocked);
     row(t::l_allowed(), d.allowed);
+    for p in &d.profiles {
+        let state = match (p.wanted, p.responding) {
+            (false, _) => t::waiting(),
+            (true, true) => t::answering(),
+            (true, false) => t::starting(),
+        };
+        row(
+            t::l_profile(),
+            format!(
+                "{:<16} {}",
+                p.profile,
+                t::profile_rules(&state, p.blocked, p.allowed)
+            ),
+        );
+    }
     if !d.missing.is_empty() {
         row(t::l_missing(), d.missing.join(", "));
     }

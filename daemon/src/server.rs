@@ -9,7 +9,7 @@ use crate::store::Store;
 use crate::texts as t;
 use kidwarden_core::POLKIT_ACTION;
 use kidwarden_core::catalog::{self, CATALOG};
-use kidwarden_core::config::{Config, Context, DEFAULT_BLACKLIST, Issue};
+use kidwarden_core::config::{Config, Context, DEFAULT_BLACKLIST, Issue, shipped_profiles};
 use kidwarden_core::i18n::Text;
 use kidwarden_core::protocol::{
     Category, ErrorCode, HoursStatus, MAX_LINE, PROTOCOL_VERSION, Request, Response, Status,
@@ -124,7 +124,6 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 config_path: store.path().display().to_string(),
                 revision: store.revision(),
                 filtering_enabled: c.filtering.enabled,
-                mode: c.filtering.mode,
                 time_limits_enabled: c.time_limits.enabled,
                 config_error: store.error().cloned(),
                 uptime_secs: shared.started.elapsed().as_secs(),
@@ -138,6 +137,7 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
         }
         Request::Catalog => Response::Catalog {
             categories: catalog(&shared.lists),
+            profiles: shipped_profiles(),
         },
         Request::UpdateLists => {
             if shared.lists.start_update() {
@@ -242,11 +242,13 @@ fn check(config: &mut Config, current: &Config, lists: &Lists) -> Result<(), Res
     for c in lists.index().map(|i| i.categories).unwrap_or_default() {
         ctx.add_category(&c.name, c.blacklist, c.whitelist);
     }
-    for c in &current.filtering.blacklist {
-        ctx.add_category(c, true, false);
-    }
-    for c in &current.filtering.whitelist {
-        ctx.add_category(c, false, true);
+    for p in current.profiles.values() {
+        for c in &p.blacklist {
+            ctx.add_category(c, true, false);
+        }
+        for c in &p.whitelist {
+            ctx.add_category(c, false, true);
+        }
     }
     let mut known: BTreeSet<String> = current.users.keys().cloned().collect();
     known.extend(

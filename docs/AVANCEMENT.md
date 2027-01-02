@@ -12,13 +12,14 @@ tous été refaits à chaque version. Une case vide veut dire « non vérifié �
 | | Fedora 45 (GNOME) | Ubuntu 26.04 (GNOME) | CachyOS (KDE Plasma) | Linux Mint 22.3 (Cinnamon) | Debian 13 (Xfce) |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Installation des paquets | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Désinstallation des paquets | ✓ | ✓ | conteneur Arch | ✓ | ✓ |
+| Désinstallation des paquets | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Filtrage DNS et pare-feu | ✓ (avec firewalld) | ✓ | ✓ (avec ufw) | ✓ | ✓ |
 | Politiques des navigateurs, recherche sécurisée | ✓ | ✓ (snaps) | ✓ (politiques) | ✓ (Firefox) | ✓ (Firefox ESR) |
 | Temps web : décompte et coupure | ✓ | ✓ | ✓ | ✓ | |
 | Horaires : verrouillage et fermeture de session | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Avertissements à l'écran | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Liste blanche stricte | ✓ | ✓ | ✓ | | |
+| Profils de filtrage | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Liste blanche stricte | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ | | |
 | Traductions | ✓ | ✓ | | | |
 
@@ -27,9 +28,9 @@ Détail des essais :
 - **Autorisation** (Fedora) : administrateur accepté, mauvais mot de passe refusé.
 - **Filtrage** (Fedora) : un compte filtré est redirigé même s'il interroge 8.8.8.8, ses
   adresses bloquées et le port 853 sont rejetés ; root et les comptes privilégiés passent.
-- **Comptes privilégiés** (Fedora et Ubuntu, mise à jour depuis la rc.4) : anciens réglages
-  convertis, administrateurs exemptés, filtrés de nouveau quand ils perdent leurs droits ou
-  sur un choix fait dans l'interface ; un administrateur « limité » n'est pas verrouillé.
+- **Comptes privilégiés** (Fedora et Ubuntu) : administrateurs exemptés, filtrés de
+  nouveau quand ils perdent leurs droits ou sur un choix fait dans l'interface ; un
+  administrateur « limité » n'est pas verrouillé.
 - **Comptes filtrés par défaut** (Fedora et Ubuntu) : compte tout juste créé, uid inconnu et
   conteneurs d'un compte filtré bloqués aussitôt ; ceux d'un administrateur, root et les
   services passent. Compte invité créé par le script de LightDM (Ubuntu) filtré en une à deux
@@ -87,6 +88,11 @@ Détail des essais :
 - **Paquets** (Fedora et Ubuntu, machines neuves) : service démarré, `resolve` retiré,
   listes, résolveur et pare-feu en place ; mise à jour, puis désinstallation (et purge) qui
   remettent `nsswitch.conf` et retirent politiques, autorité et table nftables.
+- **Profils de filtrage** (les cinq systèmes) : deux comptes connectés avec deux profils,
+  chacun avec ses règles, y compris en liste blanche stricte et après un redémarrage ; passage d'un enfant à
+  l'autre en trois à quatre secondes ; retrait complet. Sur CachyOS, profils copiés,
+  renommés, donnés à un compte, réinitialisés et supprimés depuis l'interface et
+  `kidwardenctl`.
 - **Traductions** : `kidwardenctl` dans les quatre langues et ses replis, journal du démon
   dans la langue du système, interface en espagnol et en italien.
 
@@ -95,6 +101,7 @@ changement.
 
 ## Pas encore vérifié
 
+- la page des profils dans l'interface ailleurs que sur CachyOS ;
 - les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
 - une navigation longue en liste blanche stricte ;

@@ -6,24 +6,26 @@
   import Gate from "./components/Gate.svelte";
   import SaveBar from "./components/SaveBar.svelte";
   import Status from "./pages/Status.svelte";
-  import Categories from "./pages/Categories.svelte";
-  import Domains from "./pages/Domains.svelte";
-  import Search from "./pages/Search.svelte";
+  import Profiles from "./pages/Profiles.svelte";
   import Accounts from "./pages/Accounts.svelte";
   import Updates from "./pages/Updates.svelte";
   import Backup from "./pages/Backup.svelte";
 
   const PAGES: Record<string, [title: string, page: Component]> = {
     "etat": [m.pages.status, Status],
-    "categories": [m.pages.categories, Categories],
-    "domaines": [m.pages.domains, Domains],
-    "recherche": [m.pages.search, Search],
     "comptes": [m.pages.accounts, Accounts],
+    "profils": [m.pages.profiles, Profiles],
     "mises-a-jour": [m.pages.updates, Updates],
     "sauvegarde": [m.pages.backup, Backup],
   };
 
-  let hash = $state(location.hash.slice(1));
+  // « page » ou « profils/IDENTIFIANT »
+  const route = () => {
+    const [page, profile = ""] = location.hash.slice(1).split("/");
+    S.profile = profile;
+    return page;
+  };
+  let hash = $state(route());
   const page = $derived(Object.hasOwn(PAGES, hash) ? hash : "etat");
   const Page = $derived(PAGES[page][1]);
 
@@ -41,7 +43,7 @@
   });
 
   function navigate() {
-    hash = location.hash.slice(1);
+    hash = route();
     window.scrollTo(0, 0);
   }
 

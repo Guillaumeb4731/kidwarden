@@ -13,7 +13,6 @@
 
 use super::fetch;
 use crate::texts as t;
-use kidwarden_core::config::RENAMED;
 use kidwarden_core::i18n::Text;
 use kidwarden_core::lists::{Entry, Index, ListCategory, Source, classify};
 use std::collections::BTreeMap;
@@ -407,28 +406,6 @@ pub fn current_index(dir: &Path) -> Option<Index> {
     serde_json::from_slice(&text).ok()
 }
 
-/// Listes construites avant le renommage de catégories : mises aux nouveaux noms sur
-/// place, sans attendre la prochaine mise à jour. Reprend si elle a été interrompue.
-pub fn rename_categories(dir: &Path, index: &mut Index) -> std::io::Result<()> {
-    let current = dir.join("current");
-    let mut changed = false;
-    for (old, new) in RENAMED {
-        let Some(c) = index.categories.iter_mut().find(|c| c.name == old) else {
-            continue;
-        };
-        if current.join(old).is_dir() {
-            fs::rename(current.join(old), current.join(new))?;
-        }
-        new.clone_into(&mut c.name);
-        changed = true;
-    }
-    if changed {
-        index.categories.sort_by(|a, b| a.name.cmp(&b.name));
-        write_index(&current, index)?;
-    }
-    Ok(())
-}
-
 fn write_index(current: &Path, index: &Index) -> std::io::Result<()> {
     let tmp = current.join(".index.json.tmp");
     fs::write(
@@ -584,46 +561,6 @@ mod tests {
             fs::read_to_string(cur.join("tor_nodes/ipv4")).unwrap(),
             "9.9.9.9\n"
         );
-        let _ = fs::remove_dir_all(&d);
-    }
-
-    /// Listes construites par la 0.1.0-rc.6 ou avant, y compris après une coupure entre
-    /// le renommage d'un dossier et l'écriture de l'index.
-    #[test]
-    fn anciens_noms_sur_le_disque() {
-        let d = tmp("rename");
-        let lists = d.join("lists");
-        fs::create_dir_all(&lists).unwrap();
-        let a = archive(&d);
-        let idx = build(&lists, Toulouse::Archive(&a), "m1", &[], 100).unwrap();
-        let cur = lists.join("current");
-
-        for interrupted in [false, true] {
-            let mut old = idx.clone();
-            for (was, new) in RENAMED {
-                old.categories
-                    .iter_mut()
-                    .find(|c| c.name == new)
-                    .unwrap()
-                    .name = was.to_owned();
-                if !(interrupted && was == "ctparental") {
-                    fs::rename(cur.join(new), cur.join(was)).unwrap();
-                }
-            }
-            fs::write(
-                cur.join("index.json"),
-                serde_json::to_vec_pretty(&old).unwrap(),
-            )
-            .unwrap();
-
-            rename_categories(&lists, &mut old).unwrap();
-            assert_eq!(old, idx);
-            assert_eq!(current_index(&lists).unwrap(), idx);
-            for (was, new) in RENAMED {
-                assert!(!cur.join(was).exists());
-                assert!(cur.join(new).join("domains").is_file());
-            }
-        }
         let _ = fs::remove_dir_all(&d);
     }
 

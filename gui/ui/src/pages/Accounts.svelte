@@ -2,7 +2,7 @@
   // Page « Comptes et horaires » : liste des comptes à gauche, réglages à droite.
   import { S } from "../lib/store.svelte.ts";
   import { m } from "../lib/i18n.ts";
-  import { isPrivileged, nobodyFiltered } from "../lib/config.ts";
+  import { nobodyFiltered, profileName, profileOf } from "../lib/config.ts";
   import { addresses } from "../lib/parse.ts";
   import Field from "../components/Field.svelte";
   import Switch from "../components/Switch.svelte";
@@ -15,13 +15,11 @@
 
   const admins = $derived(new Set(S.users.filter((u) => u.admin).map((u) => u.name)));
 
-  const tags = (name: string) => {
-    const admin = admins.has(name);
-    return [
-      !admin && S.config.users[name]?.time_limits && "⏱",
-      isPrivileged(S.config, name, admin) && "★",
-    ].filter(Boolean).join(" ");
+  const profile = (name: string) => {
+    const id = profileOf(S.config, name, admins.has(name));
+    return id === null ? m.profiles.free : profileName(S.config, id);
   };
+  const limited = (name: string) => !admins.has(name) && S.config.users[name]?.time_limits;
 </script>
 
 <h1>{m.pages.accounts}</h1>
@@ -44,8 +42,9 @@
       {#each names as name (name)}
         <button class={{ active: name === selected }} onclick={() => (S.selectedUser = name)}>
           <span>{name}{#if !existing.has(name)}<span class="muted small">{m.accounts.absent}</span>
-            {:else if admins.has(name)}<span class="muted small">{m.accounts.admin}</span>{/if}</span>
-          <span class="muted">{tags(name)}</span>
+            {:else if admins.has(name)}<span class="muted small">{m.accounts.admin}</span>{/if}
+            <span class="muted small under">{profile(name)}</span></span>
+          <span class="muted">{limited(name) ? "⏱" : ""}</span>
         </button>
       {/each}
     </div>

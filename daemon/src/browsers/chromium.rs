@@ -78,11 +78,13 @@ pub fn policies(config: &Config, ca_base64: Option<&str>) -> Value {
     if let Some(ca) = ca_base64 {
         p.insert("CACertificates".into(), json!([ca]));
     }
-    // en plus du résolveur, qui renvoie déjà vers les adresses restreintes
-    if config.safesearch.google {
+    // en plus des résolveurs, qui renvoient déjà vers les adresses restreintes. Ces
+    // politiques valent pour tous les comptes : seulement si tous les profils le veulent
+    let safesearch = config.safesearch_all();
+    if safesearch.google {
         p.insert("ForceGoogleSafeSearch".into(), json!(true));
     }
-    if config.safesearch.youtube {
+    if safesearch.youtube {
         // 1 : mode restreint modéré, comme le résolveur
         p.insert("ForceYouTubeRestrict".into(), json!(1));
     }
@@ -158,8 +160,9 @@ mod tests {
             })
         );
         c.browsers.block_doh = false;
-        c.safesearch.google = false;
-        c.safesearch.youtube = false;
+        let p = c.profiles.get_mut("collegien").unwrap();
+        p.safesearch.google = false;
+        p.safesearch.youtube = false;
         assert_eq!(policies(&c, None), json!({}));
     }
 }

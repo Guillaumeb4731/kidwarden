@@ -11,13 +11,14 @@
 //! Les messages ([`Text`]) sont envoyés dans toutes les langues : le client
 //! affiche la sienne.
 
-use crate::config::{Config, Issue, Mode};
+use crate::config::{Config, Issue, Profile};
 use crate::i18n::Text;
 use crate::lists::ListsStatus;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Version du protocole ; le client la compare à celle annoncée par `Hello`.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 /// Taille maximale d'une ligne (requête ou réponse).
 pub const MAX_LINE: usize = 4 << 20;
 
@@ -31,7 +32,7 @@ pub enum Request {
     /// État du démon et du filtrage. Sans autorisation, les horaires sont limités au
     /// compte qui demande.
     Status,
-    /// Catégories connues, avec leur description.
+    /// Catégories connues, avec leur description, et profils fournis.
     Catalog,
     /// Comptes de la machine (autorisation).
     ListUsers,
@@ -74,6 +75,8 @@ pub enum Response {
     Status(Status),
     Catalog {
         categories: Vec<Category>,
+        /// Profils fournis, tels qu'à l'installation.
+        profiles: BTreeMap<String, Profile>,
     },
     Users {
         users: Vec<SystemUser>,
@@ -115,7 +118,6 @@ pub struct Status {
     pub config_path: String,
     pub revision: u64,
     pub filtering_enabled: bool,
-    pub mode: Mode,
     pub time_limits_enabled: bool,
     /// Le fichier de configuration a été modifié à la main et n'est pas valable :
     /// le démon garde la version précédente.
@@ -248,6 +250,21 @@ pub struct DnsStatus {
     #[serde(default)]
     pub missing: Vec<String>,
     pub last_error: Option<Text>,
+    /// Détail par profil en usage : un résolveur chacun, en route seulement quand un de
+    /// ses comptes a une session (le dernier utilisé reste prêt).
+    #[serde(default)]
+    pub profiles: Vec<ResolverStatus>,
+}
+
+/// Le résolveur d'un profil.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolverStatus {
+    pub profile: String,
+    /// Il doit tourner.
+    pub wanted: bool,
+    pub responding: bool,
+    pub blocked: u64,
+    pub allowed: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

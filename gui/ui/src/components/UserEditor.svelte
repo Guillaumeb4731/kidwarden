@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Réglages d'un compte : privilégié, limité, et tableau de la semaine.
+  // Réglages d'un compte : profil de filtrage, limites, et tableau de la semaine.
   import { S, userOf, dropDrafts } from "../lib/store.svelte.ts";
-  import { emptyUser, isPrivileged } from "../lib/config.ts";
+  import { emptyUser, profileIds, profileName, profileOf } from "../lib/config.ts";
   import { DAYS } from "../lib/constants.ts";
   import type { Day, DayLimits } from "../lib/types.ts";
   import * as parse from "../lib/parse.ts";
@@ -23,10 +23,16 @@
     else limits[field] = value;
   }
 
-  /// Revenir à la valeur par défaut efface le choix : le compte suit de nouveau ses droits.
-  function setPrivileged(on: boolean) {
-    if (on === admin) delete userOf(name).privileged;
-    else userOf(name).privileged = on;
+  const current = $derived(profileOf(S.config, name, admin));
+  const chosen = $derived(user.privileged !== undefined || user.profile !== undefined);
+
+  /// null : ne pas filtrer. Pour un administrateur, c'est l'état normal : rien à écrire.
+  function setProfile(id: string | null) {
+    const u = userOf(name);
+    delete u.profile;
+    delete u.privileged;
+    if (id !== null) u.profile = id;
+    else if (!admin) u.privileged = true;
   }
 
   function copyMonday() {
@@ -56,9 +62,28 @@
       </button>
     {/if}
   </div>
+  <h3>{m.user.filtering}</h3>
+  <div class="options">
+    {#each [...profileIds(S.config), null] as id (id)}
+      <label class={["option", { active: id === current, free: id === null }]}>
+        <input type="radio" name="profile" checked={id === current} onchange={() => setProfile(id)}>
+        <span>
+          <b>{id === null ? m.profiles.free : profileName(S.config, id)}</b>
+          <span class="muted small">
+            {id === null ? m.user.freeHint
+              : S.config.profiles[id].mode === "whitelist" ? m.profiles.whiteShort : m.profiles.blackShort}
+          </span>
+        </span>
+      </label>
+    {/each}
+  </div>
+  <p class="muted small">
+    {#if current === null}{admin ? m.user.adminFree : m.user.freeWarning}
+    {:else}{#if !chosen}{m.user.byDefault}{/if} <a href="#profils/{current}">{m.user.seeProfile}</a>{/if}
+  </p>
+
+  <h3>{m.user.time}</h3>
   <div class="stack">
-    <Switch label={m.user.privileged} hint={admin ? m.user.adminNotFiltered : m.user.notFiltered}
-      bind:checked={() => isPrivileged(S.config, name, admin), setPrivileged} />
     {#if admin}
       <Switch label={m.user.limit} hint={m.user.adminNeverLimited} checked={false} disabled />
     {:else}

@@ -8,8 +8,6 @@ post_install() {
 post_upgrade() {
     systemctl daemon-reload || true
     kidwardend --setup || true
-    # réactivé s'il l'est : une ancienne version n'activait pas kidwarden-firewall.service
-    if systemctl is-enabled -q kidwardend.service; then systemctl enable kidwardend.service || true; fi
     systemctl try-restart kidwardend.service || true
 }
 
@@ -21,5 +19,6 @@ pre_remove() {
 
 post_remove() {
     systemctl daemon-reload || true
-    rm -rf /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt
+    rm -rf /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt \
+        /var/cache/private/kidwarden-dnscrypt /var/log/private/kidwarden-dnscrypt
 }
