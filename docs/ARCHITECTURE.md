@@ -22,12 +22,12 @@ ses réglages, « le shell » désigne ses scripts.
        - demande l'autorisation à polkit
        - seul à écrire /etc/kidwarden/kidwarden.toml
        - télécharge les listes de filtrage
-       - écrit les règles du résolveur, le démarre et l'arrête (D-Bus systemd)
+       - écrit les règles des résolveurs, les démarre et les arrête (D-Bus systemd)
        - charge la table nftables inet kidwarden (nft)
        - décompte le temps, verrouille les comptes, ferme les sessions (logind)
                      |
-       kidwarden-dnscrypt.service : dnscrypt-proxy
-       127.0.0.10:54 et [::1]:54, compte systemd éphémère (DynamicUser)
+       kidwarden-dnscrypt@PROFIL.service : un dnscrypt-proxy par profil
+       127.0.0.10 et [::1], ports 225 à 240, compte systemd éphémère (DynamicUser)
 ```
 
 | Crate | Rôle |
@@ -128,10 +128,11 @@ préparation faite par `adapt`.
   bout d'une heure. `kidwardenctl lists update` et le bouton de l'interface lancent
   une mise à jour à la demande.
 
-## Résolveur filtrant (dnscrypt-proxy)
+## Résolveurs filtrants (dnscrypt-proxy)
 
-Le démon remplace `dnscryptproxyon`, `catChoice` et `reabdomaine`. Il écrit dans
-`/var/lib/kidwarden/dnscrypt` :
+Le démon remplace `dnscryptproxyon`, `catChoice` et `reabdomaine`. Chaque profil de
+filtrage a son résolveur, `kidwarden-dnscrypt@ID.service`, et ses fichiers dans
+`/var/lib/kidwarden/dnscrypt/ID` :
 
 | Fichier | Contenu |
 |---|---|
@@ -141,6 +142,13 @@ Le démon remplace `dnscryptproxyon`, `catChoice` et `reabdomaine`. Il écrit da
 | `cloaking-rules.txt` | recherche sécurisée et nom de vérification |
 | `applied.json` | empreinte de ce qui est en place |
 
+- **Un résolveur par profil** : chaque profil reçoit un emplacement de 0 à 15, gardé dans
+  `/var/lib/kidwarden/dnscrypt/profiles.json`. Son résolveur écoute sur le port 225 plus
+  l'emplacement. Une liste noire occupe environ 280 Mo de mémoire, une liste blanche 15 Mo :
+  seul tourne le résolveur d'un profil dont un compte a une session ouverte. Quand la
+  dernière session se ferme, le dernier résolveur utilisé reste prêt. À l'ouverture de
+  session d'un autre profil, son DNS répond au bout de trois secondes environ en liste noire.
+  Limite : un compte filtré sans session (tâche planifiée) peut ne pas avoir de DNS.
 - **Quand** : au démarrage du démon, après un enregistrement, après une mise à jour
   des listes, et toutes les 60 s (fichier modifié à la main, réseau). Les fichiers
   sont réécrits, et le résolveur redémarré, seulement si l'empreinte a changé :
@@ -153,7 +161,7 @@ Le démon remplace `dnscryptproxyon`, `catChoice` et `reabdomaine`. Il écrit da
 - **Recherche sécurisée par le DNS** : Google, YouTube (mode restreint modéré), Bing,
   DuckDuckGo et Ecosia. Brave Search, Qwant et Lilo sont renvoyés vers `127.0.0.11`,
   où le démon sert leur redirection (voir plus bas).
-- **IPv6** : le démon écoute sur `[::1]:54`. CTparental ajoutait `fd00::127:10` à
+- **IPv6** : les résolveurs écoutent aussi sur `[::1]`. CTparental ajoutait `fd00::127:10` à
   `lo` par systemd-networkd, ce qui n'est plus utile. Sans adresse IPv6 globale, les
   réponses AAAA sont vides, comme avant.
 - **Reste du shell non repris** : la liste blanche ajoutait les dépôts apt et le
@@ -173,18 +181,21 @@ quand le filtrage est désactivé.
   jamais filtrés.
 - **Pour ces comptes** :
   - les requêtes DNS (port 53, UDP et TCP, vers n'importe quel serveur) sont
-    renvoyées au résolveur filtrant ; celles qui ne le sont pas sont rejetées (la
+    renvoyées au résolveur de leur profil ; celles qui ne le sont pas sont rejetées (la
     redirection ne vaut que pour les nouvelles connexions : une requête partie du même
     port qu'une requête récente d'un compte non filtré y échapperait) ;
   - DNS-over-TLS et DNS-over-QUIC (port 853) sont rejetés, ce que le shell ne
     faisait pas ;
-  - en mode liste noire, les adresses IPv4 et IPv6 des catégories choisies sont
+  - en mode liste noire, les adresses IPv4 et IPv6 des catégories du profil sont
     rejetées. Les doublons sont retirés et les réseaux qui se chevauchent fusionnés.
     Les adresses de la boucle locale sont toujours écartées. Celles de
     `allowed_addresses` restent joignables, sauf vers le port 853. Cela n'ouvre que
     l'adresse : le nom d'un site bloqué le reste.
-- **Adresses bloquées** (`blocked_addresses`) : rejetées en sortie pour les comptes
-  filtrés, tant que le filtrage est activé. Elles l'emportent sur les adresses permises :
+- **Un jeu de règles par profil** : des ensembles et des chaînes numérotés selon
+  l'emplacement (`filtered_N`, `denied_N_v4`…). Un compte filtré inconnu suit le profil par
+  défaut. Les adresses affichées par `kidwardenctl firewall` additionnent tous les profils.
+- **Adresses bloquées** (`blocked_addresses`) : rejetées en sortie pour les comptes du
+  profil, tant que le filtrage est activé. Elles l'emportent sur les adresses permises :
   on peut permettre un réseau et y bloquer un appareil. Jusqu'à la 0.1.0-rc.7, elles
   l'étaient pour tous les comptes, root compris.
 - **Étendue des règles** (`daemon/src/accounts.rs`, `core/src/users.rs`) : les règles portent
@@ -215,7 +226,8 @@ quand le filtrage est désactivé.
   blanche seule ne filtre que les noms ; un accès direct par adresse IP passe. En mode
   strict, un compte filtré ne joint que :
   - les adresses que le résolveur vient de donner pour un nom permis. Ses requêtes DNS
-    passent par un relais du démon (`127.0.0.10:55` et `[::1]:55`, `daemon/src/relay.rs`),
+    passent par un relais du démon (`127.0.0.10` et `[::1]`, port 288 plus
+    l'emplacement du profil, `daemon/src/relay.rs`),
     qui ouvre ces adresses pour une heure avant de transmettre la réponse. Il ramène la
     durée de vie des réponses à 60 s : les clients redemandent souvent, et retrouvent
     leurs adresses après un rechargement des règles ;
@@ -276,6 +288,9 @@ désactivé. `kidwardend --remove-browsers` retire tout (désinstallation).
   les politiques à chaque démarrage. Celui de Chromium lit une extension Flatpak : le
   démon la crée dans `/var/lib/flatpak/extension`, sous le nom
   `org.chromium.Chromium.Extension.kidwarden`.
+- **Profils** : ces politiques valent pour tout l'ordinateur. Celles de la recherche
+  sécurisée ne sont posées que si tous les profils en usage la demandent ; sinon le
+  résolveur de chaque profil s'en charge seul.
 - **Détection** : un navigateur est pris en compte s'il est installé ou si son dossier
   de politiques existe sans avoir été créé par le démon. Le démon revérifie après chaque
   enregistrement et toutes les 5 minutes : un navigateur installé ensuite est couvert,
@@ -311,7 +326,7 @@ que CTparental configurait pour ces redirections.
 - **Redirection** : `302 Found` sans cache, pour qu'un moteur décoché redevienne
   accessible aussitôt. Pour Qwant Junior, seul le paramètre de recherche `q` est
   gardé.
-- **Quand** : filtrage activé et au moins un de ces moteurs coché. Les réglages sont
+- **Quand** : filtrage activé et au moins un de ces moteurs coché dans un profil en usage. Les réglages sont
   relus à chaque requête ; le serveur s'arrête quand aucun moteur n'est à rediriger.
 - **Port 80 occupé** (serveur web écoutant sur toutes les adresses) : seul HTTPS est
   redirigé, et c'est signalé. Les navigateurs ouvrent ces moteurs en HTTPS.

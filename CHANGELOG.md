@@ -3,6 +3,23 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- New: filtering profiles. Each child can have their own rules: categories, sites, addresses
+  and safe search. Three profiles are supplied (Child, Preteen and Teen); you can edit them,
+  copy them and create your own, 16 at most.
+- Updating keeps your filtering: it becomes the “My filtering” profile, used by default. The
+  previous settings file is kept as `/etc/kidwarden/kidwarden.toml.v1`.
+- New installations start with the Preteen profile, which also blocks social networks,
+  messaging, forums, file hosting and lingerie sites.
+- `kidwardenctl`: new `profiles`, `profile` and `user` commands. They replace `mode` and
+  `strict`, which are now set for each profile.
+- Each profile has its own DNS resolver, which runs only when one of its accounts is logged
+  in. Two children logged in at once with two blocklist profiles need about 280 MB more
+  memory.
+- Fixed: on Arch and CachyOS, removing KidWarden left its firewall rules in place until the
+  next restart, and filtered accounts could no longer open websites.
+
 ## 0.1.0-rc.15 (2027-01-01)
 
 - Fixed: adult Blogspot blogs were not blocked, although the filtering lists name millions

@@ -100,9 +100,14 @@ async fn sans_autorisation_la_configuration_est_refusee() {
         c.call(&Request::Status).await.unwrap(),
         Response::Status(_)
     ));
-    let Response::Catalog { categories } = c.call(&Request::Catalog).await.unwrap() else {
+    let Response::Catalog {
+        categories,
+        profiles,
+    } = c.call(&Request::Catalog).await.unwrap()
+    else {
         panic!()
     };
+    assert_eq!(profiles, kidwarden_core::config::shipped_profiles());
     let adult = categories.iter().find(|c| c.name == "adult").unwrap();
     assert!(!adult.available, "rien de téléchargé");
     let Response::Status(st) = c.call(&Request::Status).await.unwrap() else {
@@ -232,7 +237,13 @@ async fn lecture_modification_conflit_et_validation() {
     };
     assert_eq!(s.revision, 3);
     assert_eq!(s.config_error, None);
-    assert_eq!(s.mode, kidwarden_core::config::Mode::Whitelist);
+    let Response::Config { mut config, .. } = b.call(&Request::GetConfig).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        profile(&mut config).mode,
+        kidwarden_core::config::Mode::Whitelist
+    );
 
     // la connexion reste utilisable
     let r = b.call(&Request::Hello).await.unwrap();

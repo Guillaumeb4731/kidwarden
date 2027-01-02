@@ -201,6 +201,14 @@ pub struct Profile {
     pub safesearch: SafeSearch,
 }
 
+impl Profile {
+    /// Section `[profiles.ID]`, comme dans le fichier.
+    pub fn to_toml(&self, id: &str) -> String {
+        let doc = BTreeMap::from([("profiles", BTreeMap::from([(id, self)]))]);
+        toml::to_string(&doc).expect("profil sérialisable")
+    }
+}
+
 impl Default for Profile {
     fn default() -> Self {
         Self {

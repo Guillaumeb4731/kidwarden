@@ -129,7 +129,6 @@ export interface Status {
   config_path: string;
   revision: number;
   filtering_enabled: boolean;
-  mode: FilterMode;
   time_limits_enabled: boolean;
   config_error: Text | null;
   uptime_secs: number;
@@ -170,7 +169,7 @@ interface SimpleReplies {
   hello: { type: "hello"; protocol: number; daemon_version: string; uid: number; authorized: boolean };
   authenticate: { type: "authorized" };
   status: { type: "status" } & Status;
-  catalog: { type: "catalog"; categories: Category[]; profiles?: Record<string, Profile> };
+  catalog: { type: "catalog"; categories: Category[]; profiles: Record<string, Profile> };
   list_users: { type: "users"; users: SystemUser[] };
   get_config: { type: "config"; config: Config; revision: number };
   update_lists: { type: "lists" } & Lists;

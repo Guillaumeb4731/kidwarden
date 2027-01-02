@@ -11,26 +11,34 @@ sauvegarder les réglages, à les copier sur un autre ordinateur ou à administr
 Le fichier est `/etc/kidwarden/kidwarden.toml`. Exemple :
 
 ```toml
-version = 1
+version = 2
 
 [filtering]
 enabled = true
-mode = "blacklist"
-blacklist = ["adult", "malware", "phishing"]
-blocked_domains = ["exemple.com"]
-allowed_domains = ["wikipedia.org"]
+default_profile = "collegien"
 
-[safesearch]
+[profiles.enfant]
+mode = "whitelist"
+whitelist = ["kidwarden_systeme", "liste_bu"]
+allowed_domains = ["lumni.fr", "vikidia.org"]
+
+[profiles.collegien]
+mode = "blacklist"
+blacklist = ["adult", "malware", "phishing", "social_networks"]
+blocked_domains = ["exemple.com"]
+
+[profiles.collegien.safesearch]
 google = true
 youtube = true
 
 [time_limits]
 enabled = true
 
-[users.enfant]
+[users.lea]
+profile = "enfant"
 time_limits = true
 
-[users.enfant.schedule.monday]
+[users.lea.schedule.monday]
 minutes = 120
 web_minutes = 60
 hours = ["08:00-12:00", "14:00-20:00"]
@@ -43,6 +51,23 @@ Une clé absente prend sa valeur par défaut. Une clé inconnue est refusée.
 | Clé | Par défaut | Rôle |
 |---|---|---|
 | `enabled` | `true` | active le filtrage |
+| `default_profile` | `"collegien"` | profil des comptes filtrés pour lesquels aucun n'est choisi |
+
+### Profils : `[profiles.ID]`
+
+Un profil regroupe des règles de filtrage, à donner à un ou plusieurs comptes. `ID` se
+compose de lettres minuscules, de chiffres et de `_`, 32 caractères au plus. Il peut y avoir
+16 profils. Trois sont fournis ; vous pouvez les modifier, les copier ou les supprimer :
+
+| Profil | Règles |
+|---|---|
+| `enfant` | liste blanche : quelques sites pour enfants et les sites permis de la liste de Toulouse |
+| `collegien` | liste noire : 34 catégories, dont les réseaux sociaux, les messageries et les forums |
+| `ado` | liste noire : 29 catégories, dont les sites pour adultes et les sites malveillants |
+
+| Clé | Par défaut | Rôle |
+|---|---|---|
+| `name` | absent | nom affiché, 40 caractères au plus |
 | `mode` | `"blacklist"` | `"blacklist"` : tout est permis sauf ce qui est bloqué ; `"whitelist"` : tout est bloqué sauf ce qui est permis |
 | `blacklist` | 29 catégories | catégories bloquées en mode liste noire |
 | `whitelist` | `[]` | catégories permises en mode liste blanche |
@@ -50,14 +75,18 @@ Une clé absente prend sa valeur par défaut. Une clé inconnue est refusée.
 | `allowed_domains` | `[]` | sites toujours permis, sous-domaines compris |
 | `strict_whitelist` | `false` | en liste blanche, refuse aussi l'accès direct par adresse IP |
 | `allowed_addresses` | `[]` | adresses ou réseaux toujours joignables, par exemple `"192.168.1.20"` ou `"192.168.1.0/24"` |
-| `blocked_addresses` | `[]` | adresses ou réseaux bloqués pour les comptes filtrés ; ils l'emportent sur les adresses permises |
+| `blocked_addresses` | `[]` | adresses ou réseaux bloqués ; ils l'emportent sur les adresses permises |
 
 `kidwardenctl categories` donne le nom et la description des catégories.
 
-### Recherche sécurisée : `[safesearch]`
+### Recherche sécurisée : `[profiles.ID.safesearch]`
 
 `google`, `youtube`, `bing`, `duckduckgo`, `qwant`, `brave`, `ecosia` et `lilo` valent
 tous `true` par défaut.
+
+Les politiques des navigateurs valent pour tout l'ordinateur. Elles n'imposent donc la
+recherche sécurisée de Google et de YouTube que si tous les profils utilisés la demandent.
+Sinon, seul le filtre DNS l'impose, aux comptes concernés.
 
 ### Navigateurs : `[browsers]`
 
@@ -72,7 +101,7 @@ Section `[dns]` :
 | Clé | Par défaut | Rôle |
 |---|---|---|
 | `servers` | `["google", "cloudflare"]` | serveurs utilisés, par leur nom dans la [liste publique de dnscrypt-proxy](https://dnscrypt.info/public-servers) ; 1 à 16 |
-| `log` | `false` | journal des requêtes dans `/var/log/kidwarden-dnscrypt` |
+| `log` | `false` | journal des requêtes, un dossier par profil dans `/var/log/kidwarden-dnscrypt` |
 
 ### Mise à jour des listes : `[updates]`
 
@@ -95,10 +124,11 @@ Les réseaux locaux par défaut sont `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0
 
 | Clé | Par défaut | Rôle |
 |---|---|---|
+| `profile` | profil par défaut | profil de filtrage de ce compte ; en donner un à un administrateur le filtre |
 | `privileged` | selon les droits du compte | `true` : ce compte n'est pas filtré ; `false` : il l'est |
 | `time_limits` | `false` | applique les horaires à ce compte, si `[time_limits]` est activé |
 
-Sans la clé `privileged`, un administrateur (membre de `wheel`, `sudo` ou `admin`) n'est
+Sans les clés `profile` et `privileged`, un administrateur (membre de `wheel`, `sudo` ou `admin`) n'est
 pas filtré et les autres comptes le sont. Un compte qui perd ses droits est filtré de
 nouveau dans la minute. `time_limits` est sans effet sur un administrateur.
 
@@ -107,10 +137,16 @@ filtrés dès leur première connexion. Un compte d'annuaire apparaît dans l'in
 qu'il a ouvert une session ; les horaires ferment ses sessions, sans verrouiller son mot de
 passe.
 
-La section `[privileged]` des versions jusqu'à la 0.1.0-rc.4 est convertie au démarrage.
+### Fichier d'une version 0.1.0
 
-Les limites se règlent par jour, dans `[users.NOM.schedule.JOUR]`, de `monday` à
-`sunday`. Un jour absent n'a aucune limite.
+Les versions 0.1.0 n'avaient qu'un seul filtrage pour tous les comptes. Au premier
+démarrage, le démon en fait un profil, `mon_filtrage`, donné par défaut : rien ne change pour
+les comptes, et les trois profils fournis s'ajoutent. L'ancien fichier est gardé à côté, sous
+le nom `kidwarden.toml.v1`. L'import et `config apply` acceptent aussi ces anciens fichiers.
+
+### Limites par jour : `[users.NOM.schedule.JOUR]`
+
+`JOUR` va de `monday` à `sunday`. Un jour absent n'a aucune limite.
 
 | Clé | Rôle |
 |---|---|
@@ -133,14 +169,25 @@ Les limites se règlent par jour, dans `[users.NOM.schedule.JOUR]`, de `monday` 
 | Commande | Rôle |
 |---|---|
 | `status` | état du démon et du filtrage |
-| `categories`, `users` | catégories connues, comptes de l'ordinateur |
+| `categories` | catégories connues |
+| `users` | comptes de l'ordinateur et leur profil |
+| `user NOM profile ID` | donne un profil à un compte |
+| `user NOM default` | retire ce choix : profil par défaut, ou pas de filtrage pour un administrateur |
+| `user NOM unfiltered` | ne filtre pas ce compte |
+| `profiles` | profils, leur mode et les comptes qui les utilisent |
+| `profile show ID` | affiche un profil |
+| `profile copy ID NOUVEAU [NOM]` | copie un profil sous un nouvel identifiant |
+| `profile rename ID NOM` | change le nom affiché |
+| `profile delete ID` | supprime un profil que personne n'utilise |
+| `profile reset ID` | remet un profil fourni comme à l'installation |
+| `profile default ID` | choisit le profil par défaut |
+| `profile mode ID blacklist\|whitelist` | change le mode d'un profil |
+| `profile strict ID on\|off` | active ou désactive la liste blanche stricte d'un profil |
 | `config show` | affiche la configuration |
 | `config check FICHIER` | vérifie un fichier sans l'appliquer |
 | `config apply FICHIER` | vérifie puis applique un fichier |
 | `config edit` | modifie la configuration dans `$EDITOR` |
 | `filter on\|off` | active ou suspend le filtrage |
-| `mode blacklist\|whitelist` | change le mode de filtrage |
-| `strict on\|off` | active ou désactive la liste blanche stricte |
 | `time-limits on\|off` | active ou suspend les horaires |
 | `lists`, `lists update` | état des listes, mise à jour immédiate |
 | `dns`, `firewall`, `browsers`, `safesearch` | état de chaque partie |

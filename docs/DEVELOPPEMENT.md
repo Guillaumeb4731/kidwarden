@@ -102,6 +102,8 @@ règles enregistrées,
 arrête le résolveur, retire les politiques des navigateurs et l'autorité de
 certification, et remet la ligne `hosts:` d'origine. `/var/lib/kidwarden` est
 supprimé (à la purge pour le deb) ; `/etc/kidwarden` est gardé, sauf purge du deb.
+pacman 7.1 lance ces scripts dans un espace réseau séparé : `--uninstall` rejoint d'abord
+celui du système, sinon `nft` n'y trouverait pas la table.
 
 ### Versions et publication
 

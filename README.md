@@ -21,6 +21,8 @@ for each user account on the computer.
 
 - **Web filtering**: blocklists by category (adult, malware, phishing…), your own
   blocked and allowed sites and IP addresses, or an allowlist-only mode.
+- **A profile for each child**: three ready-made profiles (Child, Preteen and Teen) that you
+  can edit, copy and give to each account.
 - **Screen time**: allowed hours for each day, maximum session time and maximum web
   time, with on-screen warnings before time runs out. “My time left” in the applications
   menu tells children how much they have left.
@@ -31,7 +33,7 @@ for each user account on the computer.
 - **Graphical app and command line**: changes require an administrator password.
 - **Four languages**: English, French, Spanish and Italian.
 
-![KidWarden web filtering: choosing the blocked categories](docs/images/categories-en.png)
+![KidWarden filtering profiles: Child, Preteen and Teen](docs/images/profiles-en.png)
 
 ## Installation
 
@@ -60,9 +62,10 @@ To update, download the new packages and run the same command. Your settings are
 ## Getting started
 
 1. Open **KidWarden** from the applications menu and enter an administrator password.
-2. Check the blocked categories. Filtering starts by itself after installation, once
-   the lists have been downloaded. It applies to every account except administrators.
-   You can change this for each account with **Privileged**.
+2. In **Accounts and schedules**, choose a filtering profile for each child: Child,
+   Preteen, Teen, or your own. Filtering starts by itself after installation, once the lists
+   have been downloaded. It applies to every account except administrators, with the Preteen
+   profile until you choose another one.
 3. Turn on time limits for your child's account and set its hours.
 
 Your child should have their own account, without administrator rights. Administrator

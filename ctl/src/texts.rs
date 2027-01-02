@@ -11,13 +11,24 @@ Commandes :
   status                          état du démon et du filtrage
   categories                      catégories connues
   users                           comptes de la machine
+  user NOM profile ID             profil d'un compte
+  user NOM default                profil par défaut (aucun filtrage pour un administrateur)
+  user NOM unfiltered             ne filtre pas ce compte
   config show                     affiche la configuration (TOML)
   config check FICHIER            vérifie un fichier sans l'appliquer
   config apply FICHIER            vérifie puis applique un fichier
   config edit                     modifie la configuration dans $EDITOR
   filter on|off                   active ou suspend le filtrage
-  mode blacklist|whitelist        mode de filtrage
-  strict on|off                   en liste blanche, adresses IP des sites permis seulement
+  profiles                        profils de filtrage et comptes qui les utilisent
+  profile show ID                 affiche un profil (TOML)
+  profile copy ID NOUVEAU [NOM]   copie un profil
+  profile rename ID NOM           change le nom affiché
+  profile delete ID               supprime un profil inutilisé
+  profile reset ID                remet un profil fourni comme à l'installation
+  profile default ID              profil des comptes sans choix
+  profile mode ID blacklist|whitelist
+                                  liste noire ou liste blanche
+  profile strict ID on|off        en liste blanche, adresses IP des sites permis seulement
   time-limits on|off              horaires et temps maximum
   lists                           état des listes de filtrage
   lists update                    met les listes à jour maintenant
@@ -34,13 +45,24 @@ Commands:
   status                          daemon and filtering status
   categories                      known categories
   users                           accounts of this computer
+  user NAME profile ID            profile of an account
+  user NAME default               default profile (no filtering for an administrator)
+  user NAME unfiltered            does not filter this account
   config show                     shows the configuration (TOML)
   config check FILE               checks a file without applying it
   config apply FILE               checks then applies a file
   config edit                     edits the configuration in $EDITOR
   filter on|off                   turns filtering on or suspends it
-  mode blacklist|whitelist        filtering mode
-  strict on|off                   in whitelist mode, only the IP addresses of allowed sites
+  profiles                        filtering profiles and the accounts that use them
+  profile show ID                 shows a profile (TOML)
+  profile copy ID NEW [NAME]      copies a profile
+  profile rename ID NAME          changes the displayed name
+  profile delete ID               deletes an unused profile
+  profile reset ID                restores a supplied profile as first installed
+  profile default ID              profile of accounts without a choice
+  profile mode ID blacklist|whitelist
+                                  blacklist or whitelist
+  profile strict ID on|off        in whitelist mode, only the IP addresses of allowed sites
   time-limits on|off              schedules and maximum times
   lists                           filtering lists status
   lists update                    updates the lists now
@@ -57,13 +79,24 @@ Commands:
   status                          estado del demonio y del filtrado
   categories                      categorías conocidas
   users                           cuentas del equipo
+  user NOMBRE profile ID          perfil de una cuenta
+  user NOMBRE default             perfil predeterminado (sin filtrado para un administrador)
+  user NOMBRE unfiltered          no filtra esta cuenta
   config show                     muestra la configuración (TOML)
   config check ARCHIVO            comprueba un archivo sin aplicarlo
   config apply ARCHIVO            comprueba y aplica un archivo
   config edit                     modifica la configuración en $EDITOR
   filter on|off                   activa o suspende el filtrado
-  mode blacklist|whitelist        modo de filtrado
-  strict on|off                   en lista blanca, solo las direcciones IP de los sitios permitidos
+  profiles                        perfiles de filtrado y cuentas que los usan
+  profile show ID                 muestra un perfil (TOML)
+  profile copy ID NUEVO [NOMBRE]  copia un perfil
+  profile rename ID NOMBRE        cambia el nombre mostrado
+  profile delete ID               elimina un perfil sin uso
+  profile reset ID                restablece un perfil incluido como en la instalación
+  profile default ID              perfil de las cuentas sin elección
+  profile mode ID blacklist|whitelist
+                                  lista negra o lista blanca
+  profile strict ID on|off        en lista blanca, solo las direcciones IP de los sitios permitidos
   time-limits on|off              horarios y tiempos máximos
   lists                           estado de las listas de filtrado
   lists update                    actualiza las listas ahora
@@ -80,13 +113,24 @@ Comandi:
   status                          stato del demone e del filtraggio
   categories                      categorie conosciute
   users                           account del computer
+  user NOME profile ID            profilo di un account
+  user NOME default               profilo predefinito (nessun filtraggio per un amministratore)
+  user NOME unfiltered            non filtra questo account
   config show                     mostra la configurazione (TOML)
   config check FILE               verifica un file senza applicarlo
   config apply FILE               verifica e poi applica un file
   config edit                     modifica la configurazione in $EDITOR
   filter on|off                   attiva o sospende il filtraggio
-  mode blacklist|whitelist        modalità di filtraggio
-  strict on|off                   in lista bianca, solo gli indirizzi IP dei siti consentiti
+  profiles                        profili di filtraggio e account che li usano
+  profile show ID                 mostra un profilo (TOML)
+  profile copy ID NUOVO [NOME]    copia un profilo
+  profile rename ID NOME          cambia il nome visualizzato
+  profile delete ID               elimina un profilo inutilizzato
+  profile reset ID                ripristina un profilo fornito come all'installazione
+  profile default ID              profilo degli account senza scelta
+  profile mode ID blacklist|whitelist
+                                  lista nera o lista bianca
+  profile strict ID on|off        in lista bianca, solo gli indirizzi IP dei siti consentiti
   time-limits on|off              orari e tempi massimi
   lists                           stato delle liste di filtraggio
   lists update                    aggiorna le liste adesso
@@ -187,7 +231,8 @@ Comandi:
     pub fn l_daemon() { fr: "démon", en: "daemon", es: "demonio", it: "demone", }
     pub fn l_config() { fr: "configuration", en: "configuration", es: "configuración", it: "configurazione", }
     pub fn l_filtering() { fr: "filtrage", en: "filtering", es: "filtrado", it: "filtraggio", }
-    pub fn l_mode() { fr: "mode", en: "mode", es: "modo", it: "modalità", }
+    pub fn l_profiles() { fr: "profils", en: "profiles", es: "perfiles", it: "profili", }
+    pub fn l_profile() { fr: "profil", en: "profile", es: "perfil", it: "profilo", }
     pub fn l_hours() { fr: "horaires", en: "schedules", es: "horarios", it: "orari", }
     pub fn l_resolver() { fr: "résolveur", en: "resolver", es: "resolutor", it: "resolver", }
     pub fn l_firewall() { fr: "pare-feu", en: "firewall", es: "cortafuegos", it: "firewall", }
@@ -233,6 +278,55 @@ Comandi:
     pub fn off() { fr: "désactivé", en: "off", es: "desactivado", it: "disattivato", }
     pub fn blacklist() { fr: "liste noire", en: "blacklist", es: "lista negra", it: "lista nera", }
     pub fn whitelist() { fr: "liste blanche", en: "whitelist", es: "lista blanca", it: "lista bianca", }
+    pub fn unfiltered() { fr: "sans filtrage", en: "not filtered", es: "sin filtrado", it: "senza filtraggio", }
+    pub fn waiting() { fr: "en attente d'une session", en: "waiting for a session", es: "a la espera de una sesión", it: "in attesa di una sessione", }
+    pub fn profile_rules(state: &Text, blocked: u64, allowed: u64) {
+        fr: "{state} ; règles de blocage : {blocked}, d'autorisation : {allowed}",
+        en: "{state}; blocking rules: {blocked}, allowing rules: {allowed}",
+        es: "{state}; reglas de bloqueo: {blocked}, de permiso: {allowed}",
+        it: "{state}; regole di blocco: {blocked}, di consenso: {allowed}",
+    }
+    pub fn default_mark() {
+        fr: "* profil par défaut",
+        en: "* default profile",
+        es: "* perfil predeterminado",
+        it: "* profilo predefinito",
+    }
+    pub fn no_such_account(name: &str) {
+        fr: "compte « {name} » inconnu (voir kidwardenctl users)",
+        en: "unknown account “{name}” (see kidwardenctl users)",
+        es: "cuenta «{name}» desconocida (véase kidwardenctl users)",
+        it: "account «{name}» sconosciuto (vedere kidwardenctl users)",
+    }
+    pub fn profile_exists(id: &str) {
+        fr: "le profil « {id} » existe déjà",
+        en: "profile “{id}” already exists",
+        es: "el perfil «{id}» ya existe",
+        it: "il profilo «{id}» esiste già",
+    }
+    pub fn not_shipped(id: &str) {
+        fr: "« {id} » n'est pas un profil fourni avec KidWarden",
+        en: "“{id}” is not a profile supplied with KidWarden",
+        es: "«{id}» no es un perfil incluido en KidWarden",
+        it: "«{id}» non è un profilo fornito con KidWarden",
+    }
+    pub fn profile_is_default(id: &str) {
+        fr: "« {id} » est le profil par défaut : choisissez-en d'abord un autre",
+        en: "“{id}” is the default profile: choose another one first",
+        es: "«{id}» es el perfil predeterminado: elija antes otro",
+        it: "«{id}» è il profilo predefinito: sceglierne prima un altro",
+    }
+    pub fn profile_in_use(id: &str, users: &str) {
+        fr: "le profil « {id} » est utilisé par : {users}",
+        en: "profile “{id}” is used by: {users}",
+        es: "el perfil «{id}» lo usan: {users}",
+        it: "il profilo «{id}» è usato da: {users}",
+    }
+    // noms des profils fournis, comme dans l'interface
+    fn child() { fr: "Enfant", en: "Child", es: "Niño", it: "Bambino", }
+    fn middle() { fr: "Collégien", en: "Preteen", es: "Preadolescente", it: "Preadolescente", }
+    fn teen() { fr: "Ado", en: "Teen", es: "Adolescente", it: "Adolescente", }
+    fn my_filtering() { fr: "Mon filtrage", en: "My filtering", es: "Mi filtrado", it: "Il mio filtraggio", }
     pub fn both() { fr: "les deux", en: "both", es: "ambas", it: "entrambe", }
     pub fn kind_white() { fr: "blanche", en: "white", es: "blanca", it: "bianca", }
     pub fn kind_black() { fr: "noire", en: "black", es: "negra", it: "nera", }
@@ -469,5 +563,16 @@ pub fn policy_files(n: usize) -> Text {
             (Lang::It, false) => format!("{n} file di policy"),
             (Lang::It, true) => format!("{n} file di policy"),
         }
+    })
+}
+
+/// Nom des profils fournis, comme dans l'interface ; `None` pour les autres.
+pub fn profile_name(id: &str) -> Option<Text> {
+    Some(match id {
+        "enfant" => child(),
+        "collegien" => middle(),
+        "ado" => teen(),
+        "mon_filtrage" => my_filtering(),
+        _ => return None,
     })
 }

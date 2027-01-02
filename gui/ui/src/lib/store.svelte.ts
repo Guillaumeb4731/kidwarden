@@ -125,7 +125,7 @@ export async function loadAll(): Promise<boolean> {
   if (config.type === "error") return refused(config);
   S.status = status;
   S.catalog = catalog.categories;
-  S.shipped = catalog.profiles ?? {};
+  S.shipped = catalog.profiles;
   S.users = users.users;
   setConfig(config.config, config.revision);
   return true;
