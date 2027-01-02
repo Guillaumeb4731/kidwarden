@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- “My time left” has its own icon, with a clock, to tell it apart from KidWarden in the
+  applications menu.
+
 ## 1.0.0-rc.3 (2027-01-02)
 
 - Settings from the 0.1.0 versions are no longer converted: the daemon refuses their
