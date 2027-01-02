@@ -23,7 +23,7 @@ Commandes :
   profile show ID                 affiche un profil (TOML)
   profile copy ID NOUVEAU [NOM]   copie un profil
   profile rename ID NOM           change le nom affiché
-  profile delete ID               supprime un profil inutilisé
+  profile delete ID               supprime un profil ajouté et inutilisé
   profile reset ID                remet un profil fourni comme à l'installation
   profile default ID              profil des comptes sans choix
   profile mode ID blacklist|whitelist
@@ -57,7 +57,7 @@ Commands:
   profile show ID                 shows a profile (TOML)
   profile copy ID NEW [NAME]      copies a profile
   profile rename ID NAME          changes the displayed name
-  profile delete ID               deletes an unused profile
+  profile delete ID               deletes an added, unused profile
   profile reset ID                restores a supplied profile as first installed
   profile default ID              profile of accounts without a choice
   profile mode ID blacklist|whitelist
@@ -91,7 +91,7 @@ Commands:
   profile show ID                 muestra un perfil (TOML)
   profile copy ID NUEVO [NOMBRE]  copia un perfil
   profile rename ID NOMBRE        cambia el nombre mostrado
-  profile delete ID               elimina un perfil sin uso
+  profile delete ID               elimina un perfil añadido y sin uso
   profile reset ID                restablece un perfil incluido como en la instalación
   profile default ID              perfil de las cuentas sin elección
   profile mode ID blacklist|whitelist
@@ -125,7 +125,7 @@ Comandi:
   profile show ID                 mostra un profilo (TOML)
   profile copy ID NUOVO [NOME]    copia un profilo
   profile rename ID NOME          cambia il nome visualizzato
-  profile delete ID               elimina un profilo inutilizzato
+  profile delete ID               elimina un profilo aggiunto e inutilizzato
   profile reset ID                ripristina un profilo fornito come all'installazione
   profile default ID              profilo degli account senza scelta
   profile mode ID blacklist|whitelist
@@ -309,6 +309,12 @@ Comandi:
         en: "“{id}” is not a profile supplied with KidWarden",
         es: "«{id}» no es un perfil incluido en KidWarden",
         it: "«{id}» non è un profilo fornito con KidWarden",
+    }
+    pub fn profile_shipped(id: &str) {
+        fr: "« {id} » est fourni avec KidWarden et ne se supprime pas ; pour le remettre comme à l'installation : kidwardenctl profile reset {id}",
+        en: "“{id}” is supplied with KidWarden and cannot be deleted; to restore it as first installed: kidwardenctl profile reset {id}",
+        es: "«{id}» está incluido en KidWarden y no se puede eliminar; para restablecerlo como en la instalación: kidwardenctl profile reset {id}",
+        it: "«{id}» è fornito con KidWarden e non si può eliminare; per ripristinarlo come all'installazione: kidwardenctl profile reset {id}",
     }
     pub fn profile_is_default(id: &str) {
         fr: "« {id} » est le profil par défaut : choisissez-en d'abord un autre",

@@ -563,6 +563,12 @@ impl Config {
     /// Met les listes en forme : catégories renommées, domaines en minuscules, sans
     /// doublons, triés.
     pub fn normalize(&mut self) {
+        // les profils fournis sont toujours là ; un fichier déjà plein reste valable tel quel
+        for (id, p) in shipped_profiles() {
+            if self.profiles.len() < MAX_PROFILES {
+                self.profiles.entry(id).or_insert(p);
+            }
+        }
         for f in self.profiles.values_mut() {
             f.name = f.name.trim().to_owned();
             for list in [&mut f.blacklist, &mut f.whitelist] {
@@ -871,6 +877,29 @@ pub fn is_valid_username(n: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profils_fournis_toujours_presents() {
+        let text = "version = 2\n[filtering]\ndefault_profile = \"ado\"\n\
+                    [profiles.ado]\nname = \"Grands\"\n[profiles.perso]\n";
+        let mut c = Config::from_toml(text).unwrap();
+        c.normalize();
+        let ids: Vec<&str> = c.profiles.keys().map(String::as_str).collect();
+        assert_eq!(ids, [TEEN, MIDDLE, CHILD, "perso"]);
+        // seul ce qui manque est remis
+        assert_eq!(c.profiles[TEEN].name, "Grands");
+        assert_eq!(c.profiles[CHILD], shipped_profiles()[CHILD]);
+        assert_eq!(c.validate(&Context::from_catalog()), []);
+
+        // fichier plein : pas de profil en trop, qui le ferait refuser
+        c.profiles.remove(CHILD);
+        for n in c.profiles.len()..MAX_PROFILES {
+            c.profiles.insert(format!("p{n}"), Profile::default());
+        }
+        c.normalize();
+        assert_eq!(c.profiles.len(), MAX_PROFILES);
+        assert_eq!(c.validate(&Context::from_catalog()), []);
+    }
     use crate::schedule::{DayLimits, Range};
 
     fn default_mut(c: &mut Config) -> &mut Profile {

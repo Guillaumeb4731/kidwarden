@@ -3,6 +3,11 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
+## Unreleased
+
+- The three supplied profiles (Child, Preteen and Teen) can no longer be deleted, only edited,
+  copied and reset. One deleted with 1.0.0-rc.1 comes back as first installed.
+
 ## 1.0.0-rc.1 (2027-01-02)
 
 - New: filtering profiles. Each child can have their own rules: categories, sites, addresses

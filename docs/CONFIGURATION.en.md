@@ -57,7 +57,8 @@ A missing key takes its default value. An unknown key is rejected.
 
 A profile is a set of filtering rules, given to one or more accounts. `ID` is made of
 lower-case letters, digits and `_`, 32 characters at most. There can be 16 profiles. Three
-are supplied; you can edit, copy or delete them:
+are supplied; you can edit, copy and reset them, but not delete them. The daemon restores any
+that is missing from the file:
 
 | Profile | Shown as | Rules |
 |---|---|---|
@@ -175,7 +176,7 @@ as `kidwarden.toml.v1`. Importing and `config apply` also accept these old files
 | `profile show ID` | shows a profile |
 | `profile copy ID NEW [NAME]` | copies a profile under a new identifier |
 | `profile rename ID NAME` | changes the displayed name |
-| `profile delete ID` | deletes a profile nobody uses |
+| `profile delete ID` | deletes an added profile nobody uses |
 | `profile reset ID` | restores a supplied profile as first installed |
 | `profile default ID` | chooses the default profile |
 | `profile mode ID blacklist\|whitelist` | changes the mode of a profile |

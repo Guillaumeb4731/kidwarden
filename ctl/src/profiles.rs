@@ -27,6 +27,7 @@ pub fn change(
         ["rename", id, name, rest @ ..] => edit(c, id, |p| {
             p.name = [&[*name], rest].concat().join(" ");
         }),
+        ["delete", id] if shipped.contains_key(*id) => Err(t::profile_shipped(id)),
         ["delete", id] => delete(c, id),
         ["reset", id] => match shipped.get(*id) {
             Some(p) => {
@@ -193,9 +194,7 @@ mod tests {
         run(&mut c, "mode ado whitelist").unwrap();
         run(&mut c, "reset ado").unwrap();
         assert_eq!(c.profiles[TEEN], shipped_profiles()[TEEN]);
-        // un profil fourni supprimé peut être remis
-        run(&mut c, "delete enfant").unwrap();
-        run(&mut c, "reset enfant").unwrap();
+        assert!(run(&mut c, "delete enfant").is_err(), "profil fourni");
         assert!(c.profiles.contains_key(CHILD));
 
         let shipped = shipped_profiles();
@@ -211,7 +210,11 @@ mod tests {
         let (child, parent) = (user("lea", false), user("papa", true));
         assign(&mut c, &child, &Choice::Profile(CHILD)).unwrap();
         assert_eq!(c.profile_of(&child), Some(CHILD));
-        assert!(run(&mut c, "delete enfant").is_err(), "utilisé");
+        run(&mut c, "copy ado grands").unwrap();
+        assign(&mut c, &child, &Choice::Profile("grands")).unwrap();
+        assert!(run(&mut c, "delete grands").is_err(), "utilisé");
+        assign(&mut c, &child, &Choice::Profile(CHILD)).unwrap();
+        run(&mut c, "delete grands").unwrap();
         assert!(list(&c, &[child.clone(), parent.clone()])[2].ends_with("lea"));
 
         // un profil absent ne change rien d'autre que l'erreur rendue

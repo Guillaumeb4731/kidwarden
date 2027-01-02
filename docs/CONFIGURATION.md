@@ -57,7 +57,8 @@ Une clé absente prend sa valeur par défaut. Une clé inconnue est refusée.
 
 Un profil regroupe des règles de filtrage, à donner à un ou plusieurs comptes. `ID` se
 compose de lettres minuscules, de chiffres et de `_`, 32 caractères au plus. Il peut y avoir
-16 profils. Trois sont fournis ; vous pouvez les modifier, les copier ou les supprimer :
+16 profils. Trois sont fournis ; vous pouvez les modifier, les copier et les
+réinitialiser, mais pas les supprimer. Le démon remet celui qui manque dans le fichier :
 
 | Profil | Règles |
 |---|---|
@@ -178,7 +179,7 @@ le nom `kidwarden.toml.v1`. L'import et `config apply` acceptent aussi ces ancie
 | `profile show ID` | affiche un profil |
 | `profile copy ID NOUVEAU [NOM]` | copie un profil sous un nouvel identifiant |
 | `profile rename ID NOM` | change le nom affiché |
-| `profile delete ID` | supprime un profil que personne n'utilise |
+| `profile delete ID` | supprime un profil ajouté que personne n'utilise |
 | `profile reset ID` | remet un profil fourni comme à l'installation |
 | `profile default ID` | choisit le profil par défaut |
 | `profile mode ID blacklist\|whitelist` | change le mode d'un profil |

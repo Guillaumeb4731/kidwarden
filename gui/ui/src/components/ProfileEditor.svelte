@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Réglages d'un profil : nom et actions en haut, puis trois onglets.
+  // Réglages d'un profil : nom et actions en haut, puis trois onglets. Un profil fourni se
+  // réinitialise et ne se supprime pas (le démon le remettrait).
   import { S, addProfile, removeProfile, resetProfile } from "../lib/store.svelte.ts";
   import { MAX_PROFILES } from "../lib/constants.ts";
   import { accountsOf, profileName } from "../lib/config.ts";
@@ -48,8 +49,9 @@
     <button class="btn small" disabled={Object.keys(S.config.profiles).length >= MAX_PROFILES} onclick={copy}>{m.profiles.copy}</button>
     {#if S.shipped[id]}
       <button class="btn small" onclick={() => resetProfile(id)}>{m.profiles.reset}</button>
+    {:else}
+      <button class="btn small off" disabled={used} title={used ? m.profiles.inUse : undefined} onclick={remove}>{m.profiles.remove}</button>
     {/if}
-    <button class="btn small off" disabled={used} title={used ? m.profiles.inUse : undefined} onclick={remove}>{m.profiles.remove}</button>
   </div>
 </div>
 <p class="lead">
