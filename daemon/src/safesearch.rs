@@ -154,18 +154,21 @@ impl Server {
     /// non gérés ou filtrage désactivé). `ca_dir` : l'autorité locale.
     pub async fn update(&self, config: Option<&Config>, ca_dir: &Path, now: i64) {
         let mut running = self.running.lock().await;
-        let wanted = config.filter(|c| !redirected_hosts(&c.safesearch).is_empty());
-        let Some(config) = wanted else {
+        // ceux d'au moins un profil : les noms ne mènent ici que pour les comptes qui l'ont
+        let wanted = config
+            .map(Config::safesearch_any)
+            .filter(|s| !redirected_hosts(s).is_empty());
+        let Some(engines) = wanted else {
             if running.take().is_some() {
                 eprintln!("{}", t::safesearch_stopped());
             }
             self.set_status(SafeSearchStatus::default());
             return;
         };
-        *self.engines.write().unwrap_or_else(|e| e.into_inner()) = config.safesearch.clone();
+        *self.engines.write().unwrap_or_else(|e| e.into_inner()) = engines.clone();
         let mut status = SafeSearchStatus {
             wanted: true,
-            engines: engines_on(&config.safesearch),
+            engines: engines_on(&engines),
             ..SafeSearchStatus::default()
         };
 
@@ -526,7 +529,7 @@ mod tests {
 
         // tout désactivé : serveur arrêté, ports libérés
         let mut off = config.clone();
-        off.safesearch = SafeSearch {
+        off.profiles.get_mut("collegien").unwrap().safesearch = SafeSearch {
             brave: false,
             qwant: false,
             lilo: false,

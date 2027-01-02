@@ -444,11 +444,12 @@ impl Session {
                 } else {
                     Mode::Whitelist
                 };
-                self.modify(|c| c.filtering.mode = mode).await
+                self.modify(|c| default_profile(c).mode = mode).await
             }
             ["strict", v @ ("on" | "off")] => {
                 let on = *v == "on";
-                self.modify(|c| c.filtering.strict_whitelist = on).await
+                self.modify(|c| default_profile(c).strict_whitelist = on)
+                    .await
             }
             ["time-limits", v @ ("on" | "off")] => {
                 let on = *v == "on";
@@ -616,6 +617,12 @@ fn browsers_summary(b: &kidwarden_core::protocol::BrowsersStatus) -> Text {
             }
         }
     }
+}
+
+/// Le profil des comptes sans choix, celui que règlent `mode` et `strict`.
+fn default_profile(c: &mut Config) -> &mut kidwarden_core::config::Profile {
+    let id = c.filtering.default_profile.clone();
+    c.profiles.entry(id).or_default()
 }
 
 fn safesearch_summary(r: &kidwarden_core::protocol::SafeSearchStatus) -> Text {

@@ -21,6 +21,30 @@ texts! {
         es: "categoría desconocida «{name}»",
         it: "categoria sconosciuta «{name}»",
     }
+    pub fn too_many_profiles(max: usize) {
+        fr: "{max} profils au plus",
+        en: "{max} profiles at most",
+        es: "{max} perfiles como máximo",
+        it: "{max} profili al massimo",
+    }
+    pub fn no_such_profile(name: &str) {
+        fr: "le profil « {name} » n'existe pas",
+        en: "profile “{name}” does not exist",
+        es: "el perfil «{name}» no existe",
+        it: "il profilo «{name}» non esiste",
+    }
+    pub fn bad_profile_id() {
+        fr: "identifiant de profil invalide : lettres minuscules, chiffres et _",
+        en: "invalid profile identifier: lower-case letters, digits and _",
+        es: "identificador de perfil no válido: letras minúsculas, cifras y _",
+        it: "identificatore di profilo non valido: lettere minuscole, cifre e _",
+    }
+    pub fn bad_profile_name(max: usize) {
+        fr: "nom de profil : {max} caractères au plus",
+        en: "profile name: {max} characters at most",
+        es: "nombre de perfil: {max} caracteres como máximo",
+        it: "nome del profilo: {max} caratteri al massimo",
+    }
     pub fn bad_domain(name: &str) {
         fr: "nom de domaine invalide « {name} »",
         en: "invalid domain name “{name}”",

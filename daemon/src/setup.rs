@@ -173,7 +173,10 @@ pub fn uninstall() -> Result<(), Text> {
             Err(e) => errors.push(e),
         }
     }
-    let _ = run("systemctl", &["stop", crate::dns::DEFAULT_UNIT]);
+    // un par un : systemctl n'arrête rien si l'un des services n'est pas chargé
+    for unit in ["kidwarden-dnscrypt@*.service", crate::dns::OLD_UNIT] {
+        let _ = run("systemctl", &["stop", unit]);
+    }
     if let Err(e) = crate::browsers::remove_all(Path::new(crate::browsers::DEFAULT_DIR)) {
         errors.push(e);
     }

@@ -155,7 +155,7 @@ mod tests {
         let path = dir.join("r.toml");
 
         let mut config = Config::default();
-        config.filtering.blocked_domains = vec!["exemple.com".into()];
+        config.profiles.get_mut("ado").unwrap().blocked_domains = vec!["exemple.com".into()];
         config.normalize();
         fs::write(&path, "plus long que la configuration\n".repeat(900)).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
@@ -166,7 +166,10 @@ mod tests {
 
         // réglages d'une ancienne version : noms de catégories convertis
         fs::write(&path, "[filtering]\nblacklist = ['ctparental']\n").unwrap();
-        assert_eq!(read(&path).unwrap().filtering.blacklist, ["kidwarden_pub"]);
+        assert_eq!(
+            read(&path).unwrap().profiles["mon_filtrage"].blacklist,
+            ["kidwarden_pub"]
+        );
 
         let refused = |data: &[u8]| {
             fs::write(&path, data).unwrap();

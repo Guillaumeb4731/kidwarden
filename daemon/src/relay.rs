@@ -23,9 +23,6 @@ use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
-/// Adresses d'écoute : celles du résolveur, un port plus loin.
-pub const LISTEN_V4: &str = "127.0.0.10:55";
-pub const LISTEN_V6: &str = "[::1]:55";
 /// Durée d'ouverture d'une adresse, prolongée à chaque réponse qui la redonne.
 const OPEN_FOR: Duration = Duration::from_secs(3600);
 /// Durée de vie des réponses transmises, en secondes : les clients redemandent
@@ -38,10 +35,13 @@ const MAX_QUERIES: usize = 512;
 /// Plus grande réponse UDP de dnscrypt-proxy.
 const MAX_UDP: usize = 4096;
 
-/// Les adresses ouvertes. Le verrou est gardé pendant les appels à nft : une adresse
+/// Une adresse ouverte à un profil, désigné par son emplacement (voir dns/render.rs).
+type Opened = (u16, IpAddr);
+
+/// Les adresses ouvertes, par profil. Le verrou est gardé pendant les appels à nft : une adresse
 /// apprise pendant un rechargement de la table n'est pas perdue.
 pub struct Gate {
-    open: Mutex<BTreeMap<IpAddr, Instant>>,
+    open: Mutex<BTreeMap<Opened, Instant>>,
     load: fn(&str) -> Result<(), Text>,
 }
 
@@ -57,18 +57,18 @@ impl Gate {
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<IpAddr, Instant>> {
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<Opened, Instant>> {
         self.open.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Oublie tout : les noms permis ont changé.
-    pub fn clear(&self) {
-        self.lock().clear();
+    /// Oublie les adresses d'un profil : ses noms permis ont changé.
+    pub fn clear(&self, slot: u16) {
+        self.lock().retain(|(s, _), _| *s != slot);
     }
 
     /// Charge la table ; `script` reçoit les adresses encore ouvertes et les secondes
     /// qu'il leur reste.
-    pub fn reload(&self, script: impl FnOnce(&[(IpAddr, u64)]) -> String) -> Result<(), Text> {
+    pub fn reload(&self, script: impl FnOnce(&[(Opened, u64)]) -> String) -> Result<(), Text> {
         let mut open = self.lock();
         let now = Instant::now();
         open.retain(|_, until| *until > now);
@@ -80,13 +80,16 @@ impl Gate {
     }
 
     /// Ouvre des adresses, ou prolonge celles qui vont se refermer.
-    fn allow(&self, addrs: &[IpAddr]) -> Result<(), Text> {
+    fn allow(&self, slot: u16, addrs: &[IpAddr]) -> Result<(), Text> {
         let mut open = self.lock();
         let now = Instant::now();
         let mut due: Vec<IpAddr> = addrs
             .iter()
             .filter(|a| !a.is_loopback() && !a.is_unspecified())
-            .filter(|a| open.get(a).is_none_or(|until| *until < now + OPEN_FOR / 2))
+            .filter(|a| {
+                open.get(&(slot, **a))
+                    .is_none_or(|until| *until < now + OPEN_FOR / 2)
+            })
             .copied()
             .collect();
         due.sort();
@@ -100,8 +103,8 @@ impl Gate {
                 return Err(t::too_many_addresses());
             }
         }
-        (self.load)(&allow_script(&due))?;
-        open.extend(due.into_iter().map(|a| (a, now + OPEN_FOR)));
+        (self.load)(&allow_script(slot, &due))?;
+        open.extend(due.into_iter().map(|a| ((slot, a), now + OPEN_FOR)));
         Ok(())
     }
 }
@@ -109,7 +112,7 @@ impl Gate {
 /// Un élément déjà présent garderait son ancienne échéance : il est retiré puis
 /// remis dans la même transaction. Le premier « add » évite l'erreur du retrait
 /// d'un élément absent.
-fn allow_script(addrs: &[IpAddr]) -> String {
+fn allow_script(slot: u16, addrs: &[IpAddr]) -> String {
     let mut s = String::new();
     for a in addrs {
         let set = if a.is_ipv4() {
@@ -119,9 +122,9 @@ fn allow_script(addrs: &[IpAddr]) -> String {
         };
         let _ = write!(
             s,
-            "add element {TABLE} {set} {{ {a} }}\n\
-             delete element {TABLE} {set} {{ {a} }}\n\
-             add element {TABLE} {set} {{ {a} timeout {}s }}\n",
+            "add element {TABLE} {set}_{slot} {{ {a} }}\n\
+             delete element {TABLE} {set}_{slot} {{ {a} }}\n\
+             add element {TABLE} {set}_{slot} {{ {a} timeout {}s }}\n",
             OPEN_FOR.as_secs()
         );
     }
@@ -210,7 +213,7 @@ fn read_answer(p: &mut [u8]) -> Option<Vec<IpAddr>> {
 }
 
 /// Ouvre les adresses d'une réponse avant de la rendre au client.
-async fn learn(gate: &Arc<Gate>, mut answer: Vec<u8>) -> Vec<u8> {
+async fn learn(gate: &Arc<Gate>, slot: u16, mut answer: Vec<u8>) -> Vec<u8> {
     let mut changed = answer.clone();
     let Some(addrs) = read_answer(&mut changed) else {
         return answer;
@@ -218,7 +221,7 @@ async fn learn(gate: &Arc<Gate>, mut answer: Vec<u8>) -> Vec<u8> {
     std::mem::swap(&mut answer, &mut changed);
     if !addrs.is_empty() {
         let gate = gate.clone();
-        let done = tokio::task::spawn_blocking(move || gate.allow(&addrs)).await;
+        let done = tokio::task::spawn_blocking(move || gate.allow(slot, &addrs)).await;
         if let Ok(Err(e)) = done {
             eprintln!("{}", e.context(t::firewall()));
         }
@@ -252,7 +255,7 @@ async fn write_tcp(s: &mut TcpStream, msg: &[u8]) -> std::io::Result<()> {
     s.write_all(&[&len.to_be_bytes()[..], msg].concat()).await
 }
 
-async fn serve_udp(sock: Arc<UdpSocket>, upstream: SocketAddr, gate: Arc<Gate>) {
+async fn serve_udp(sock: Arc<UdpSocket>, upstream: SocketAddr, gate: Arc<Gate>, slot_id: u16) {
     let slots = Arc::new(Semaphore::new(MAX_QUERIES));
     let mut buf = vec![0; MAX_UDP];
     loop {
@@ -270,14 +273,14 @@ async fn serve_udp(sock: Arc<UdpSocket>, upstream: SocketAddr, gate: Arc<Gate>) 
         let (query, sock, gate) = (buf[..n].to_vec(), sock.clone(), gate.clone());
         tokio::spawn(async move {
             if let Ok(Ok(a)) = tokio::time::timeout(TIMEOUT, ask_udp(upstream, &query)).await {
-                let _ = sock.send_to(&learn(&gate, a).await, from).await;
+                let _ = sock.send_to(&learn(&gate, slot_id, a).await, from).await;
             }
             drop(slot);
         });
     }
 }
 
-async fn serve_tcp(listener: TcpListener, upstream: SocketAddr, gate: Arc<Gate>) {
+async fn serve_tcp(listener: TcpListener, upstream: SocketAddr, gate: Arc<Gate>, slot_id: u16) {
     let slots = Arc::new(Semaphore::new(MAX_QUERIES));
     loop {
         let Ok((mut client, _)) = listener.accept().await else {
@@ -297,7 +300,7 @@ async fn serve_tcp(listener: TcpListener, upstream: SocketAddr, gate: Arc<Gate>)
                     read_tcp(&mut up).await
                 });
                 let Ok(Ok(a)) = answer.await else { break };
-                if write_tcp(&mut client, &learn(&gate, a).await)
+                if write_tcp(&mut client, &learn(&gate, slot_id, a).await)
                     .await
                     .is_err()
                 {
@@ -328,6 +331,7 @@ impl Relay {
         listen: &[SocketAddr],
         upstream: SocketAddr,
         gate: &Arc<Gate>,
+        slot: u16,
     ) -> Result<Self, Text> {
         let mut relay = Self {
             listen: Vec::new(),
@@ -338,12 +342,15 @@ impl Relay {
             let udp = UdpSocket::bind(addr).await.map_err(err)?;
             let tcp = TcpListener::bind(addr).await.map_err(err)?;
             relay.listen.push(*addr);
+            relay.tasks.push(tokio::spawn(serve_udp(
+                udp.into(),
+                upstream,
+                gate.clone(),
+                slot,
+            )));
             relay
                 .tasks
-                .push(tokio::spawn(serve_udp(udp.into(), upstream, gate.clone())));
-            relay
-                .tasks
-                .push(tokio::spawn(serve_tcp(tcp, upstream, gate.clone())));
+                .push(tokio::spawn(serve_tcp(tcp, upstream, gate.clone(), slot)));
         }
         Ok(relay)
     }
@@ -426,18 +433,19 @@ mod tests {
             Ok(())
         });
         let a = ips(&["192.0.2.1", "2001:db8::1", "192.0.2.1", "127.0.0.11"]);
-        gate.allow(&a).unwrap();
+        gate.allow(3, &a).unwrap();
         // déjà ouvertes : nft n'est pas rappelé
-        gate.allow(&a).unwrap();
+        gate.allow(3, &a).unwrap();
         {
             let calls = CALLS.lock().unwrap();
             assert_eq!(calls.len(), 1);
             assert_eq!(calls[0].lines().count(), 6);
             assert!(
-                calls[0]
-                    .contains("add element inet kidwarden learned_v4 { 192.0.2.1 timeout 3600s }")
+                calls[0].contains(
+                    "add element inet kidwarden learned_v4_3 { 192.0.2.1 timeout 3600s }"
+                )
             );
-            assert!(calls[0].contains("learned_v6 { 2001:db8::1 timeout"));
+            assert!(calls[0].contains("learned_v6_3 { 2001:db8::1 timeout"));
             assert!(!calls[0].contains("127.0.0.11"));
         }
         // un rechargement de la table les garde
@@ -446,7 +454,10 @@ mod tests {
             String::new()
         })
         .unwrap();
-        gate.clear();
+        // un autre profil garde les siennes
+        gate.clear(2);
+        assert_eq!(gate.lock().len(), 2);
+        gate.clear(3);
         gate.reload(|open| {
             assert!(open.is_empty());
             String::new()
@@ -454,7 +465,7 @@ mod tests {
         .unwrap();
         // refusée par nft : pas retenue, donc retentée à la réponse suivante
         let bad = Gate::with_loader(|_| Err(Text::raw("non")));
-        assert!(bad.allow(&a).is_err() && bad.lock().is_empty());
+        assert!(bad.allow(3, &a).is_err() && bad.lock().is_empty());
     }
 
     #[tokio::test]
@@ -478,7 +489,7 @@ mod tests {
             let s = UdpSocket::bind("127.0.0.1:0").await.unwrap();
             s.local_addr().unwrap()
         };
-        let relay = Relay::start(&[addr], upstream, &gate).await.unwrap();
+        let relay = Relay::start(&[addr], upstream, &gate, 3).await.unwrap();
         assert!(relay.serves(&[addr]) && !relay.serves(&[]));
         let mut expected = answer();
         read_answer(&mut expected).unwrap();
@@ -492,7 +503,7 @@ mod tests {
         // ouvertes avant que la réponse n'arrive au client
         assert_eq!(gate.lock().len(), 3);
 
-        gate.clear();
+        gate.clear(3);
         let mut c = TcpStream::connect(addr).await.unwrap();
         write_tcp(&mut c, query).await.unwrap();
         assert_eq!(read_tcp(&mut c).await.unwrap(), expected);

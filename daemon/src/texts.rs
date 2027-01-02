@@ -14,7 +14,7 @@ texts! {
   --config FICHIER     configuration (défaut /etc/kidwarden/kidwarden.toml)
   --lists-dir DOSSIER  listes de filtrage (défaut /var/lib/kidwarden/lists)
   --dns-dir DOSSIER    fichiers de dnscrypt-proxy (défaut /var/lib/kidwarden/dnscrypt)
-  --dns-unit SERVICE   service systemd du résolveur (défaut kidwarden-dnscrypt.service)
+  --dns-unit SERVICE   service systemd du résolveur (défaut kidwarden-dnscrypt@.service)
   --no-dns-service     écrit les fichiers du résolveur sans piloter le service (tests)
   --no-firewall        ne touche pas au pare-feu (tests)
   --no-hours           n'applique pas les horaires (tests)
@@ -35,7 +35,7 @@ texts! {
   --config FILE        configuration (default /etc/kidwarden/kidwarden.toml)
   --lists-dir DIR      filtering lists (default /var/lib/kidwarden/lists)
   --dns-dir DIR        dnscrypt-proxy files (default /var/lib/kidwarden/dnscrypt)
-  --dns-unit SERVICE   systemd service of the resolver (default kidwarden-dnscrypt.service)
+  --dns-unit SERVICE   systemd service of the resolver (default kidwarden-dnscrypt@.service)
   --no-dns-service     writes the resolver files without driving the service (tests)
   --no-firewall        leaves the firewall alone (tests)
   --no-hours           does not enforce schedules (tests)
@@ -55,7 +55,7 @@ texts! {
   --config ARCHIVO     configuración (por defecto /etc/kidwarden/kidwarden.toml)
   --lists-dir CARPETA  listas de filtrado (por defecto /var/lib/kidwarden/lists)
   --dns-dir CARPETA    archivos de dnscrypt-proxy (por defecto /var/lib/kidwarden/dnscrypt)
-  --dns-unit SERVICIO  servicio systemd del resolutor (por defecto kidwarden-dnscrypt.service)
+  --dns-unit SERVICIO  servicio systemd del resolutor (por defecto kidwarden-dnscrypt@.service)
   --no-dns-service     escribe los archivos del resolutor sin controlar el servicio (pruebas)
   --no-firewall        no toca el cortafuegos (pruebas)
   --no-hours           no aplica los horarios (pruebas)
@@ -76,7 +76,7 @@ texts! {
   --config FILE        configurazione (predefinita /etc/kidwarden/kidwarden.toml)
   --lists-dir CARTELLA liste di filtraggio (predefinita /var/lib/kidwarden/lists)
   --dns-dir CARTELLA   file di dnscrypt-proxy (predefinita /var/lib/kidwarden/dnscrypt)
-  --dns-unit SERVIZIO  servizio systemd del resolver (predefinito kidwarden-dnscrypt.service)
+  --dns-unit SERVIZIO  servizio systemd del resolver (predefinito kidwarden-dnscrypt@.service)
   --no-dns-service     scrive i file del resolver senza gestire il servizio (test)
   --no-firewall        non tocca il firewall (test)
   --no-hours           non applica gli orari (test)
@@ -396,11 +396,11 @@ texts! {
         es: "listas de filtrado aún no descargadas",
         it: "liste di filtraggio non ancora scaricate",
     }
-    pub fn resolver_stopped(reason: &Text) {
-        fr: "dns : résolveur arrêté ({reason})",
-        en: "dns: resolver stopped ({reason})",
-        es: "dns: resolutor detenido ({reason})",
-        it: "dns: resolver fermato ({reason})",
+    pub fn resolver_stopped(profile: &str, reason: &Text) {
+        fr: "dns : {profile} : résolveur arrêté ({reason})",
+        en: "dns: {profile}: resolver stopped ({reason})",
+        es: "dns: {profile}: resolutor detenido ({reason})",
+        it: "dns: {profile}: resolver fermato ({reason})",
     }
     pub fn preparing_rules() {
         fr: "préparation des règles",
@@ -408,11 +408,17 @@ texts! {
         es: "preparación de las reglas",
         it: "preparazione delle regole",
     }
-    pub fn rules_ready(blocked: u64, allowed: u64) {
-        fr: "dns : règles préparées ({blocked} bloquées, {allowed} permises)",
-        en: "dns: rules ready ({blocked} blocked, {allowed} allowed)",
-        es: "dns: reglas preparadas ({blocked} bloqueadas, {allowed} permitidas)",
-        it: "dns: regole pronte ({blocked} bloccate, {allowed} consentite)",
+    pub fn no_session() {
+        fr: "aucune session ouverte avec ce profil",
+        en: "no open session with this profile",
+        es: "ninguna sesión abierta con este perfil",
+        it: "nessuna sessione aperta con questo profilo",
+    }
+    pub fn rules_ready(profile: &str, blocked: u64, allowed: u64) {
+        fr: "dns : {profile} : règles préparées ({blocked} bloquées, {allowed} permises)",
+        en: "dns: {profile}: rules ready ({blocked} blocked, {allowed} allowed)",
+        es: "dns: {profile}: reglas preparadas ({blocked} bloqueadas, {allowed} permitidas)",
+        it: "dns: {profile}: regole pronte ({blocked} bloccate, {allowed} consentite)",
     }
     pub fn category_missing(name: &str) {
         fr: "dns : catégorie « {name} » choisie mais absente des listes",
@@ -426,17 +432,17 @@ texts! {
         es: "dnscrypt-proxy no está instalado",
         it: "dnscrypt-proxy non è installato",
     }
-    pub fn resolver_restarted() {
-        fr: "dns : résolveur redémarré",
-        en: "dns: resolver restarted",
-        es: "dns: resolutor reiniciado",
-        it: "dns: resolver riavviato",
+    pub fn resolver_restarted(profile: &str) {
+        fr: "dns : {profile} : résolveur redémarré",
+        en: "dns: {profile}: resolver restarted",
+        es: "dns: {profile}: resolutor reiniciado",
+        it: "dns: {profile}: resolver riavviato",
     }
-    pub fn resolver_started() {
-        fr: "dns : résolveur démarré",
-        en: "dns: resolver started",
-        es: "dns: resolutor iniciado",
-        it: "dns: resolver avviato",
+    pub fn resolver_started(profile: &str) {
+        fr: "dns : {profile} : résolveur démarré",
+        en: "dns: {profile}: resolver started",
+        es: "dns: {profile}: resolutor iniciado",
+        it: "dns: {profile}: resolver avviato",
     }
 }
 

@@ -2,19 +2,34 @@
 //!
 //! Remplace `dnscryptproxyon`, `catChoice` et `reabdomaine` du script CTparental.
 
-use kidwarden_core::config::{Config, Dns, Mode, SafeSearch};
+use kidwarden_core::config::{Dns, Mode, Profile, SafeSearch};
 use kidwarden_core::lists::Index;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 
-/// Adresse d'écoute IPv4 (celle de CTparental) ; le pare-feu y renverra les
-/// requêtes DNS des comptes filtrés.
-pub const LISTEN_V4: &str = "127.0.0.10:54";
-/// Adresse d'écoute IPv6 : la boucle locale, toujours présente quand IPv6 est
+/// Adresse d'écoute IPv4 des résolveurs (celle de CTparental) ; le pare-feu y renvoie les
+/// requêtes DNS des comptes filtrés. En IPv6 : ::1, toujours présente quand IPv6 est
 /// actif (CTparental ajoutait fd00::127:10 à lo par systemd-networkd).
-pub const LISTEN_V6: &str = "[::1]:54";
+pub const ADDR: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 10);
+
+/// Emplacement de chaque profil, de 0 à `MAX_PROFILES` - 1. Il donne ses ports, tous
+/// réservés à root (moins de 1024) pour qu'aucun compte ne puisse répondre à la place
+/// d'un résolveur arrêté, et hors de ceux qu'un service connu utilise.
+pub type Slots = BTreeMap<String, u16>;
+
+pub fn resolver_port(slot: u16) -> u16 {
+    225 + slot
+}
+
+/// Port du relais de la liste blanche stricte (relay.rs).
+pub fn relay_port(slot: u16) -> u16 {
+    288 + slot
+}
+
 /// Nom de vérification : le résolveur le répond lui-même (règle de « cloaking »).
 pub const PROBE_NAME: &str = "ready.kidwarden.invalid";
 pub const PROBE_ANSWER: [u8; 4] = [127, 0, 0, 10];
@@ -76,10 +91,11 @@ impl Net {
         net
     }
 
-    pub fn listen(&self) -> Vec<String> {
-        let mut out = vec![LISTEN_V4.to_owned()];
+    pub fn listen(&self, slot: u16) -> Vec<String> {
+        let port = resolver_port(slot);
+        let mut out = vec![SocketAddr::from((ADDR, port)).to_string()];
         if self.v6_loopback {
-            out.push(LISTEN_V6.to_owned());
+            out.push(SocketAddr::from((Ipv6Addr::LOCALHOST, port)).to_string());
         }
         out
     }
@@ -87,10 +103,7 @@ impl Net {
 
 pub fn cloaking(s: &SafeSearch) -> String {
     let mut out = String::from("# Écrit par kidwardend : ne pas modifier.\n");
-    out.push_str(&format!(
-        "={PROBE_NAME} {}\n",
-        std::net::Ipv4Addr::from(PROBE_ANSWER)
-    ));
+    out.push_str(&format!("={PROBE_NAME} {}\n", Ipv4Addr::from(PROBE_ANSWER)));
     if s.google {
         out.push_str("www.google.* forcesafesearch.google.com\n");
         // mêmes pages de résultats, sans renvoi vers www
@@ -147,9 +160,11 @@ fn list(items: &[String]) -> String {
     format!("[{}]", q.join(", "))
 }
 
-pub fn proxy_toml(dir: &Path, dns: &Dns, net: Net) -> String {
+/// `dir` : dossier du profil, dont les journaux portent le nom.
+pub fn proxy_toml(dir: &Path, dns: &Dns, net: Net, slot: u16) -> String {
+    let profile = dir.file_name().unwrap_or_default().to_string_lossy();
     let path = |f: &str| quote(&dir.join(f).display().to_string());
-    let log = |f: &str| quote(&format!("{LOG_DIR}/{f}"));
+    let log = |f: &str| quote(&format!("{LOG_DIR}/{profile}/{f}"));
     let resolvers: Vec<String> = RESOLVERS.iter().map(|s| s.to_string()).collect();
     let mut out = format!(
         "# Écrit par kidwardend à partir de /etc/kidwarden/kidwarden.toml : ne pas modifier.\n\
@@ -172,7 +187,7 @@ pub fn proxy_toml(dir: &Path, dns: &Dns, net: Net) -> String {
          log_files_max_size = 10\n\
          log_files_max_age = 7\n\
          log_files_max_backups = 4\n\n",
-        listen = list(&net.listen()),
+        listen = list(&net.listen(slot)),
         servers = list(&dns.servers),
         v6 = net.v6_global,
         no_v6 = !net.v6_global,
@@ -263,17 +278,17 @@ fn names(
     Ok(n)
 }
 
-/// Écrit les quatre fichiers dans `dir`. `gen_dir` : la génération de listes en
+/// Écrit les quatre fichiers d'un profil dans `dir`. `gen_dir` : la génération de listes en
 /// service (dossier réel, pas le lien `current`).
 pub fn write_all(
     dir: &Path,
-    config: &Config,
+    (f, dns): (&Profile, &Dns),
     gen_dir: &Path,
     index: &Index,
     net: Net,
+    slot: u16,
 ) -> io::Result<Written> {
     fs::create_dir_all(dir)?;
-    let f = &config.filtering;
     let mut w = Written::default();
     match f.mode {
         Mode::Blacklist => {
@@ -323,10 +338,10 @@ pub fn write_all(
         }
     }
     replace(dir, CLOAKING_FILE, |o| {
-        o.write_all(cloaking(&config.safesearch).as_bytes())
+        o.write_all(cloaking(&f.safesearch).as_bytes())
     })?;
     replace(dir, CONFIG_FILE, |o| {
-        o.write_all(proxy_toml(dir, &config.dns, net).as_bytes())
+        o.write_all(proxy_toml(dir, dns, net, slot).as_bytes())
     })?;
     Ok(w)
 }
@@ -351,12 +366,15 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
                 v6_global: false
             }
         );
-        assert_eq!(n.listen(), [LISTEN_V4, LISTEN_V6]);
+        assert_eq!(n.listen(0), ["127.0.0.10:225", "[::1]:225"]);
         let g = Net::parse(&format!(
             "{IF_INET6}2a010e0a000000000000000000000042 02 40 00 00     enp1s0\n"
         ));
         assert!(g.v6_global);
-        assert_eq!(Net::parse("").listen(), [LISTEN_V4]);
+        assert_eq!(Net::parse("").listen(15), ["127.0.0.10:240"]);
+        // résolveurs et relais ne se marchent pas dessus
+        let max = kidwarden_core::config::MAX_PROFILES as u16;
+        assert!(resolver_port(max) < relay_port(0) && relay_port(max) < 512);
     }
 
     #[test]
@@ -366,20 +384,24 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
             ..Dns::default()
         };
         let text = proxy_toml(
-            Path::new("/var/lib/kidwarden/dns"),
+            Path::new("/var/lib/kidwarden/dnscrypt/ado"),
             &dns,
             Net::parse(IF_INET6),
+            0,
         );
         let t: toml::Table = text.parse().expect("TOML valable");
         assert_eq!(t["server_names"].as_array().unwrap().len(), 2);
         assert_eq!(t["block_ipv6"].as_bool(), Some(true));
         assert_eq!(
             t["blocked_names"]["blocked_names_file"].as_str(),
-            Some("/var/lib/kidwarden/dns/blocked-names.txt")
+            Some("/var/lib/kidwarden/dnscrypt/ado/blocked-names.txt")
         );
         assert!(t["sources"]["public-resolvers"]["minisign_key"].is_str());
-        assert!(t.contains_key("query_log"));
-        let quiet = proxy_toml(Path::new("/x"), &Dns::default(), Net::parse(""));
+        assert_eq!(
+            t["query_log"]["file"].as_str(),
+            Some("/var/log/kidwarden-dnscrypt/ado/query.log")
+        );
+        let quiet = proxy_toml(Path::new("/x"), &Dns::default(), Net::parse(""), 0);
         assert!(!quiet.contains("query_log") && !quiet.contains("log_file ="));
     }
 
@@ -434,11 +456,14 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
             categories: vec![category("adult"), category("chat")],
         };
         let out = base.join("dns");
-        let mut config = Config::default();
-        config.filtering.blacklist = vec!["adult".into(), "absente".into()];
-        config.filtering.blocked_domains = vec!["perso.fr".into()];
-        config.filtering.allowed_domains = vec!["ok.fr".into()];
-        let w = write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
+        let dns = Dns::default();
+        let mut f = Profile {
+            blacklist: vec!["adult".into(), "absente".into()],
+            blocked_domains: vec!["perso.fr".into()],
+            allowed_domains: vec!["ok.fr".into()],
+            ..Profile::default()
+        };
+        let w = write_all(&out, (&f, &dns), &gen_dir, &index, Net::parse(""), 0).unwrap();
         assert_eq!(w.blocked, 8);
         assert_eq!(w.allowed, 1);
         assert_eq!(w.missing, ["absente"]);
@@ -453,16 +478,16 @@ fe800000000000005054fffe123456 02 40 20 80     enp1s0
         assert!(out.join(CONFIG_FILE).is_file() && out.join(CLOAKING_FILE).is_file());
 
         // sans la catégorie adult, rien de plus
-        config.filtering.blacklist = vec!["chat".into()];
-        write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
+        f.blacklist = vec!["chat".into()];
+        write_all(&out, (&f, &dns), &gen_dir, &index, Net::parse(""), 0).unwrap();
         assert_eq!(
             fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(),
             "c.com\nperso.fr\n"
         );
 
-        config.filtering.mode = Mode::Whitelist;
-        config.filtering.whitelist = vec!["chat".into()];
-        let w = write_all(&out, &config, &gen_dir, &index, Net::parse("")).unwrap();
+        f.mode = Mode::Whitelist;
+        f.whitelist = vec!["chat".into()];
+        let w = write_all(&out, (&f, &dns), &gen_dir, &index, Net::parse(""), 0).unwrap();
         assert_eq!(fs::read_to_string(out.join(BLOCKED_FILE)).unwrap(), "*.*\n");
         assert_eq!(
             fs::read_to_string(out.join(ALLOWED_FILE)).unwrap(),

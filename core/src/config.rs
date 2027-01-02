@@ -3,13 +3,19 @@
 //! Exemple :
 //!
 //! ```toml
-//! version = 1
+//! version = 2
 //!
 //! [filtering]
 //! enabled = true
+//! default_profile = "collegien"
+//!
+//! [profiles.collegien]
 //! mode = "blacklist"
 //! blacklist = ["adult", "malware"]
 //! blocked_domains = ["exemple.com"]
+//!
+//! [profiles.collegien.safesearch]
+//! google = true
 //!
 //! [time_limits]
 //! enabled = true
@@ -18,6 +24,7 @@
 //! block_doh = true
 //!
 //! [users.enfant]
+//! profile = "collegien"
 //! time_limits = true
 //!
 //! [users.enfant.schedule.monday]
@@ -34,8 +41,22 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// Version du format de fichier.
-pub const CONFIG_VERSION: u32 = 1;
+/// Version du format de fichier. 1 : un seul filtrage pour tous les comptes ; 2 : des
+/// profils de filtrage.
+pub const CONFIG_VERSION: u32 = 2;
+
+/// Profils fournis : pour les petits (liste blanche), pour les collégiens (liste noire
+/// large, donnée aux comptes sans choix), pour les adolescents (catégories par défaut).
+pub const CHILD: &str = "enfant";
+pub const MIDDLE: &str = "collegien";
+pub const TEEN: &str = "ado";
+/// Profil qui reprend le filtrage commun de la version 1.
+pub const MIGRATED: &str = "mon_filtrage";
+
+/// Profils au plus : chacun a ses ports sur la boucle locale.
+pub const MAX_PROFILES: usize = 16;
+/// Longueur du nom affiché d'un profil, en caractères.
+const MAX_PROFILE_NAME: usize = 40;
 
 /// Catégories renommées après la 0.1.0-rc.6 : ancien nom, nouveau nom.
 pub const RENAMED: [(&str, &str); 2] = [
@@ -84,8 +105,9 @@ pub struct Config {
     pub version: u32,
     #[serde(default)]
     pub filtering: Filtering,
-    #[serde(default)]
-    pub safesearch: SafeSearch,
+    /// Profils de filtrage, par identifiant.
+    #[serde(default = "shipped_profiles")]
+    pub profiles: BTreeMap<String, Profile>,
     #[serde(default)]
     pub time_limits: TimeLimits,
     #[serde(default)]
@@ -112,7 +134,7 @@ impl Default for Config {
         Self {
             version: CONFIG_VERSION,
             filtering: Filtering::default(),
-            safesearch: SafeSearch::default(),
+            profiles: shipped_profiles(),
             time_limits: TimeLimits::default(),
             updates: Updates::default(),
             dns: Dns::default(),
@@ -137,6 +159,26 @@ pub enum Mode {
 #[serde(default, deny_unknown_fields)]
 pub struct Filtering {
     pub enabled: bool,
+    /// Profil des comptes filtrés qui n'en ont pas un à eux, connus ou non.
+    pub default_profile: String,
+}
+
+impl Default for Filtering {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            default_profile: MIDDLE.to_owned(),
+        }
+    }
+}
+
+/// Un profil de filtrage, à donner à un ou plusieurs comptes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Profile {
+    /// Nom affiché ; vide pour un profil fourni, dont l'interface traduit le nom.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     pub mode: Mode,
     /// Catégories bloquées en mode liste noire.
     pub blacklist: Vec<String>,
@@ -156,12 +198,13 @@ pub struct Filtering {
     /// Adresses et réseaux bloqués pour les comptes filtrés. Ils l'emportent sur
     /// `allowed_addresses`.
     pub blocked_addresses: Vec<String>,
+    pub safesearch: SafeSearch,
 }
 
-impl Default for Filtering {
+impl Default for Profile {
     fn default() -> Self {
         Self {
-            enabled: true,
+            name: String::new(),
             mode: Mode::Blacklist,
             blacklist: DEFAULT_BLACKLIST.iter().map(|s| s.to_string()).collect(),
             whitelist: Vec::new(),
@@ -170,8 +213,46 @@ impl Default for Filtering {
             strict_whitelist: false,
             allowed_addresses: Vec::new(),
             blocked_addresses: Vec::new(),
+            safesearch: SafeSearch::default(),
         }
     }
+}
+
+/// Catégories ajoutées aux catégories par défaut pour les collégiens.
+const MIDDLE_EXTRA: &[&str] = &[
+    "chat",
+    "filehosting",
+    "forums",
+    "lingerie",
+    "social_networks",
+];
+/// Point de départ de la liste blanche des petits, à compléter par les parents.
+const CHILD_SITES: &[&str] = &[
+    "1jour1actu.com",
+    "lumni.fr",
+    "qwantjunior.com",
+    "vikidia.org",
+    "wikimini.org",
+];
+
+/// Les profils fournis, tels qu'à l'installation.
+pub fn shipped_profiles() -> BTreeMap<String, Profile> {
+    let list = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let child = Profile {
+        mode: Mode::Whitelist,
+        whitelist: list(&["kidwarden_systeme", "liste_bu"]),
+        allowed_domains: list(CHILD_SITES),
+        ..Profile::default()
+    };
+    let mut middle = Profile::default();
+    middle.blacklist.extend(list(MIDDLE_EXTRA));
+    [(CHILD, child), (MIDDLE, middle), (TEEN, Profile::default())]
+        .map(|(id, mut p)| {
+            // forme normale, celle d'un fichier relu
+            p.blacklist.sort();
+            (id.to_owned(), p)
+        })
+        .into()
 }
 
 /// Recherche sécurisée forcée, moteur par moteur.
@@ -199,6 +280,21 @@ impl Default for SafeSearch {
             brave: true,
             ecosia: true,
             lilo: true,
+        }
+    }
+}
+
+impl SafeSearch {
+    fn zip(&self, o: &Self, f: impl Fn(bool, bool) -> bool) -> Self {
+        Self {
+            google: f(self.google, o.google),
+            youtube: f(self.youtube, o.youtube),
+            bing: f(self.bing, o.bing),
+            duckduckgo: f(self.duckduckgo, o.duckduckgo),
+            qwant: f(self.qwant, o.qwant),
+            brave: f(self.brave, o.brave),
+            ecosia: f(self.ecosia, o.ecosia),
+            lilo: f(self.lilo, o.lilo),
         }
     }
 }
@@ -302,6 +398,10 @@ pub struct User {
     /// Compte non filtré. Absent : selon ses droits, un administrateur ne l'est pas.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub privileged: Option<bool>,
+    /// Profil de filtrage ; absent : celui par défaut. En donner un à un administrateur
+    /// le filtre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     /// Horaires et temps maximum appliqués à ce compte.
     pub time_limits: bool,
     pub schedule: Week,
@@ -368,14 +468,24 @@ impl Config {
         Self::from_toml_or_old(text).map(|(config, _)| config)
     }
 
-    /// Comme `from_toml` ; dit aussi si le fichier a l'ancienne section `[privileged]`.
-    /// Ces versions écrivaient `privileged = false` pour tout compte réglé, et `true`
-    /// était sans effet quand la section était désactivée : seul un `true` qui avait
-    /// un effet est un choix à garder.
+    /// Comme `from_toml` ; dit aussi si le fichier est d'une ancienne version : avec
+    /// l'ancienne section `[privileged]`, ou sans profils.
+    ///
+    /// Ancienne section : ces versions écrivaient `privileged = false` pour tout compte
+    /// réglé, et `true` était sans effet quand la section était désactivée : seul un
+    /// `true` qui avait un effet est un choix à garder.
     pub fn from_toml_or_old(text: &str) -> Result<(Self, bool), String> {
-        let mut config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        let table: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+        let single = is_single(&table);
+        let mut config: Self = if single {
+            with_profiles(table).try_into()
+        } else {
+            // relu depuis le texte : les erreurs disent la ligne
+            toml::from_str(text)
+        }
+        .map_err(|e| e.to_string())?;
         let Some(old) = config.old_privileged.take() else {
-            return Ok((config, false));
+            return Ok((config, single));
         };
         for user in config.users.values_mut() {
             user.privileged = user.privileged.filter(|p| *p && old.enabled);
@@ -384,12 +494,57 @@ impl Config {
     }
 
     /// Ce compte échappe-t-il au filtrage ? Le réglage du compte l'emporte ; sans
-    /// réglage, un administrateur est privilégié tant qu'il a ses droits.
+    /// réglage ni profil, un administrateur est privilégié tant qu'il a ses droits.
     pub fn is_privileged(&self, user: &SystemUser) -> bool {
-        self.users
+        let set = self.users.get(&user.name);
+        set.and_then(|u| u.privileged)
+            .unwrap_or_else(|| user.admin && set.is_none_or(|u| u.profile.is_none()))
+    }
+
+    /// Identifiant du profil d'un compte ; `None` : non filtré.
+    pub fn profile_of(&self, user: &SystemUser) -> Option<&str> {
+        if self.is_privileged(user) {
+            return None;
+        }
+        let own = self
+            .users
             .get(&user.name)
-            .and_then(|u| u.privileged)
-            .unwrap_or(user.admin)
+            .and_then(|u| u.profile.as_deref());
+        Some(
+            own.filter(|p| self.profiles.contains_key(*p))
+                .unwrap_or(&self.filtering.default_profile),
+        )
+    }
+
+    /// Profils en usage : celui par défaut et ceux donnés à des comptes.
+    pub fn used_profiles(&self) -> BTreeMap<&str, &Profile> {
+        self.users
+            .values()
+            .filter(|u| u.privileged != Some(true))
+            .filter_map(|u| u.profile.as_deref())
+            .chain([self.filtering.default_profile.as_str()])
+            .filter_map(|id| self.profiles.get_key_value(id))
+            .map(|(id, p)| (id.as_str(), p))
+            .collect()
+    }
+
+    /// Moteurs imposés par au moins un profil en usage.
+    pub fn safesearch_any(&self) -> SafeSearch {
+        self.combine(|a, b| a || b)
+    }
+
+    /// Moteurs imposés par tous les profils en usage : ce qu'on peut imposer à toute la
+    /// machine (politiques des navigateurs).
+    pub fn safesearch_all(&self) -> SafeSearch {
+        self.combine(|a, b| a && b)
+    }
+
+    fn combine(&self, f: impl Fn(bool, bool) -> bool + Copy) -> SafeSearch {
+        self.used_profiles()
+            .into_values()
+            .map(|p| p.safesearch.clone())
+            .reduce(|a, b| a.zip(&b, f))
+            .unwrap_or_default()
     }
 
     pub fn to_toml(&self) -> String {
@@ -400,38 +555,32 @@ impl Config {
     /// Met les listes en forme : catégories renommées, domaines en minuscules, sans
     /// doublons, triés.
     pub fn normalize(&mut self) {
-        let f = &mut self.filtering;
-        for list in [&mut f.blacklist, &mut f.whitelist] {
-            for c in list.iter_mut() {
-                *c = c.trim().to_owned();
-                if let Some((_, new)) = RENAMED.iter().find(|(old, _)| c == old) {
-                    *c = (*new).to_owned();
+        for f in self.profiles.values_mut() {
+            f.name = f.name.trim().to_owned();
+            for list in [&mut f.blacklist, &mut f.whitelist] {
+                for c in list.iter_mut() {
+                    *c = c.trim().to_owned();
+                    if let Some((_, new)) = RENAMED.iter().find(|(old, _)| c == old) {
+                        *c = (*new).to_owned();
+                    }
                 }
+                list.retain(|c| !c.is_empty());
+                list.sort();
+                list.dedup();
             }
-            list.retain(|c| !c.is_empty());
-            list.sort();
-            list.dedup();
-        }
-        for list in [&mut f.blocked_domains, &mut f.allowed_domains] {
-            for d in list.iter_mut() {
-                *d = d.trim().trim_end_matches('.').to_ascii_lowercase();
+            for list in [&mut f.blocked_domains, &mut f.allowed_domains] {
+                for d in list.iter_mut() {
+                    *d = d.trim().trim_end_matches('.').to_ascii_lowercase();
+                }
+                list.retain(|d| !d.is_empty());
+                list.sort();
+                list.dedup();
             }
-            list.retain(|d| !d.is_empty());
-            list.sort();
-            list.dedup();
-        }
-        for list in [
-            &mut f.allowed_addresses,
-            &mut f.blocked_addresses,
-            &mut self.time_limits.uncounted_addresses,
-        ] {
-            for a in list.iter_mut() {
-                *a = a.trim().to_ascii_lowercase();
+            for list in [&mut f.allowed_addresses, &mut f.blocked_addresses] {
+                normalize_addresses(list);
             }
-            list.retain(|a| !a.is_empty());
-            list.sort();
-            list.dedup();
         }
+        normalize_addresses(&mut self.time_limits.uncounted_addresses);
         let servers = &mut self.dns.servers;
         for s in servers.iter_mut() {
             *s = s.trim().to_owned();
@@ -453,50 +602,75 @@ impl Config {
                 texts::version_unsupported(self.version, CONFIG_VERSION),
             );
         }
-        let f = &self.filtering;
-        for (key, list, known) in [
-            ("blacklist", &f.blacklist, &ctx.blacklist),
-            ("whitelist", &f.whitelist, &ctx.whitelist),
-        ] {
-            for c in list {
-                if !is_valid_category(c) {
-                    issue(format!("filtering.{key}"), texts::bad_category(c));
-                } else if ctx.check_categories && !known.contains(c) {
-                    issue(format!("filtering.{key}"), texts::unknown_category(c));
+        if self.profiles.len() > MAX_PROFILES {
+            issue("profiles".into(), texts::too_many_profiles(MAX_PROFILES));
+        }
+        let default = &self.filtering.default_profile;
+        if !self.profiles.contains_key(default) {
+            issue(
+                "filtering.default_profile".into(),
+                texts::no_such_profile(default),
+            );
+        }
+        for (id, f) in &self.profiles {
+            let path = format!("profiles.{id}");
+            if !is_valid_profile_id(id) {
+                issue(path.clone(), texts::bad_profile_id());
+            }
+            if f.name.chars().count() > MAX_PROFILE_NAME || f.name.chars().any(char::is_control) {
+                issue(
+                    format!("{path}.name"),
+                    texts::bad_profile_name(MAX_PROFILE_NAME),
+                );
+            }
+            for (key, list, known) in [
+                ("blacklist", &f.blacklist, &ctx.blacklist),
+                ("whitelist", &f.whitelist, &ctx.whitelist),
+            ] {
+                for c in list {
+                    if !is_valid_category(c) {
+                        issue(format!("{path}.{key}"), texts::bad_category(c));
+                    } else if ctx.check_categories && !known.contains(c) {
+                        issue(format!("{path}.{key}"), texts::unknown_category(c));
+                    }
                 }
             }
-        }
-        for (key, list) in [
-            ("blocked_domains", &f.blocked_domains),
-            ("allowed_domains", &f.allowed_domains),
-        ] {
-            for d in list {
-                if !is_valid_domain(d) {
-                    issue(format!("filtering.{key}"), texts::bad_domain(d));
+            for (key, list) in [
+                ("blocked_domains", &f.blocked_domains),
+                ("allowed_domains", &f.allowed_domains),
+            ] {
+                for d in list {
+                    if !is_valid_domain(d) {
+                        issue(format!("{path}.{key}"), texts::bad_domain(d));
+                    }
                 }
             }
-        }
-        for a in f.allowed_addresses.iter().filter(|a| !is_valid_address(a)) {
-            issue("filtering.allowed_addresses".into(), texts::bad_address(a));
-        }
-        // la boucle locale ne peut pas être bloquée : la refuser plutôt que l'ignorer
-        let network = |a: &str| {
-            parse_v4(a)
-                .map(|(n, l)| (IpAddr::V4(n), l))
-                .or_else(|| parse_v6(a).map(|(n, l)| (IpAddr::V6(n), l)))
-        };
-        let allowed: BTreeSet<_> = f
-            .allowed_addresses
-            .iter()
-            .filter_map(|a| network(a))
-            .collect();
-        for a in &f.blocked_addresses {
-            match network(a) {
-                None => issue("filtering.blocked_addresses".into(), texts::bad_address(a)),
-                Some(n) if allowed.contains(&n) => {
-                    issue("filtering".into(), texts::blocked_and_allowed(a));
+            for a in f.allowed_addresses.iter().filter(|a| !is_valid_address(a)) {
+                issue(format!("{path}.allowed_addresses"), texts::bad_address(a));
+            }
+            // la boucle locale ne peut pas être bloquée : la refuser plutôt que l'ignorer
+            let network = |a: &str| {
+                parse_v4(a)
+                    .map(|(n, l)| (IpAddr::V4(n), l))
+                    .or_else(|| parse_v6(a).map(|(n, l)| (IpAddr::V6(n), l)))
+            };
+            let allowed: BTreeSet<_> = f
+                .allowed_addresses
+                .iter()
+                .filter_map(|a| network(a))
+                .collect();
+            for a in &f.blocked_addresses {
+                match network(a) {
+                    None => issue(format!("{path}.blocked_addresses"), texts::bad_address(a)),
+                    Some(n) if allowed.contains(&n) => {
+                        issue(path.clone(), texts::blocked_and_allowed(a));
+                    }
+                    Some(_) => {}
                 }
-                Some(_) => {}
+            }
+            let allowed: BTreeSet<_> = f.allowed_domains.iter().collect();
+            for d in f.blocked_domains.iter().filter(|d| allowed.contains(d)) {
+                issue(path.clone(), texts::blocked_and_allowed(d));
             }
         }
         let uncounted = &self.time_limits.uncounted_addresses;
@@ -505,10 +679,6 @@ impl Config {
                 "time_limits.uncounted_addresses".into(),
                 texts::bad_address(a),
             );
-        }
-        let allowed: BTreeSet<_> = f.allowed_domains.iter().collect();
-        for d in f.blocked_domains.iter().filter(|d| allowed.contains(d)) {
-            issue("filtering".into(), texts::blocked_and_allowed(d));
         }
         if !(1..=30).contains(&self.updates.interval_days) {
             issue(
@@ -537,6 +707,11 @@ impl Config {
                     issue(path.clone(), texts::no_such_user());
                 }
             }
+            if let Some(p) = &user.profile {
+                if !self.profiles.contains_key(p) {
+                    issue(format!("{path}.profile"), texts::no_such_profile(p));
+                }
+            }
             for (key, day) in DAY_KEYS.iter().zip(user.schedule.days()) {
                 for m in day.check() {
                     issue(format!("{path}.schedule.{key}"), m);
@@ -545,6 +720,64 @@ impl Config {
         }
         out
     }
+}
+
+/// Fichier de la version 1 : un filtrage commun, dans `[filtering]` et `[safesearch]`.
+fn is_single(table: &toml::Table) -> bool {
+    match table.get("version") {
+        Some(v) => v.as_integer() == Some(1),
+        // écrit à la main, sans version
+        None => {
+            table.contains_key("safesearch")
+                || table
+                    .get("filtering")
+                    .and_then(|f| f.as_table())
+                    .is_some_and(|f| f.keys().any(|k| k != "enabled" && k != "default_profile"))
+        }
+    }
+}
+
+/// Passe un fichier de la version 1 aux profils : le filtrage commun devient le profil
+/// [`MIGRATED`], celui de tous les comptes filtrés, à côté des profils fournis.
+fn with_profiles(mut table: toml::Table) -> toml::Table {
+    let mut mine = toml::Table::new();
+    if let Some(toml::Value::Table(f)) = table.get_mut("filtering") {
+        let enabled = f.remove("enabled");
+        mine = std::mem::take(f);
+        f.extend(enabled.map(|e| ("enabled".to_owned(), e)));
+    }
+    if let Some(s) = table.remove("safesearch") {
+        mine.insert("safesearch".into(), s);
+    }
+    let filtering = table
+        .entry("filtering")
+        .or_insert_with(|| toml::Table::new().into());
+    if let Some(f) = filtering.as_table_mut() {
+        f.insert("default_profile".into(), MIGRATED.into());
+    }
+    let mut profiles = toml::Table::try_from(shipped_profiles()).expect("profils sérialisables");
+    profiles.insert(MIGRATED.into(), mine.into());
+    table.insert("profiles".into(), profiles.into());
+    table.insert("version".into(), i64::from(CONFIG_VERSION).into());
+    table
+}
+
+fn normalize_addresses(list: &mut Vec<String>) {
+    for a in list.iter_mut() {
+        *a = a.trim().to_ascii_lowercase();
+    }
+    list.retain(|a| !a.is_empty());
+    list.sort();
+    list.dedup();
+}
+
+/// Identifiant de profil : il nomme aussi un dossier et un service systemd.
+pub fn is_valid_profile_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// Réseau IPv4, bits d'hôte à zéro. `None` : illisible, ou touche la boucle locale.
@@ -632,6 +865,74 @@ mod tests {
     use super::*;
     use crate::schedule::{DayLimits, Range};
 
+    fn default_mut(c: &mut Config) -> &mut Profile {
+        c.profiles.get_mut(&c.filtering.default_profile).unwrap()
+    }
+
+    /// Un fichier de la version 1 : mêmes réglages, dans un profil donné à tous.
+    #[test]
+    fn filtrage_commun_repris() {
+        let text = "version = 1\n[filtering]\nenabled = false\nmode = 'whitelist'\n\
+                    blacklist = ['adult']\nblocked_domains = ['a.fr']\n\
+                    [safesearch]\nyoutube = false\n\
+                    [users.parent]\nprivileged = true\n[users.lea]\ntime_limits = true\n";
+        let (c, old) = Config::from_toml_or_old(text).unwrap();
+        assert!(old && !c.filtering.enabled && c.version == 2);
+        assert_eq!(c.filtering.default_profile, MIGRATED);
+        let p = &c.profiles[MIGRATED];
+        assert_eq!(
+            (p.mode, &p.blacklist[..]),
+            (Mode::Whitelist, &["adult".to_owned()][..])
+        );
+        assert_eq!(p.blocked_domains, ["a.fr"]);
+        assert!(!p.safesearch.youtube && p.safesearch.google);
+        assert_eq!(c.profiles.len(), 4);
+        assert_eq!(c.users["parent"].privileged, Some(true));
+        assert!(c.validate(&Context::from_catalog()).is_empty());
+        // réécrit puis relu : plus une ancienne version
+        assert_eq!(Config::from_toml_or_old(&c.to_toml()).unwrap(), (c, false));
+        // sans section : les réglages par défaut d'alors
+        let (c, _) = Config::from_toml_or_old("version = 1").unwrap();
+        assert_eq!(c.profiles[MIGRATED], Profile::default());
+        assert!(Config::from_toml("version = 1\n[filtering]\nautre = 1").is_err());
+    }
+
+    #[test]
+    fn profils_des_comptes() {
+        let mut c = Config::from_toml(
+            "[users.lea]\nprofile = 'enfant'\n[users.tom]\n\
+             [users.chef]\nprofile = 'ado'\n[users.libre]\nprivileged = true\nprofile = 'ado'\n",
+        )
+        .unwrap();
+        assert!(c.validate(&Context::from_catalog()).is_empty());
+        let of = |c: &Config, name: &str, admin| {
+            let u = SystemUser {
+                name: name.into(),
+                uid: 1000,
+                admin,
+            };
+            c.profile_of(&u).map(str::to_owned)
+        };
+        assert_eq!(of(&c, "lea", false).as_deref(), Some(CHILD));
+        assert_eq!(of(&c, "tom", false).as_deref(), Some(MIDDLE));
+        assert_eq!(of(&c, "nouveau", false).as_deref(), Some(MIDDLE));
+        assert_eq!(of(&c, "parent", true), None);
+        // un administrateur à qui on donne un profil est filtré
+        assert_eq!(of(&c, "chef", true).as_deref(), Some(TEEN));
+        assert_eq!(of(&c, "libre", false), None);
+        assert_eq!(c.used_profiles().len(), 3);
+        // moteurs : imposés par l'un, ou par tous
+        c.profiles.get_mut(TEEN).unwrap().safesearch.youtube = false;
+        assert!(c.safesearch_any().youtube && !c.safesearch_all().youtube);
+        assert!(c.safesearch_all().google);
+        // profil utilisé mais supprimé, et identifiant impropre
+        c.profiles.remove(CHILD);
+        c.profiles.insert("../x".into(), Profile::default());
+        let issues = c.validate(&Context::from_catalog());
+        let paths: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
+        assert_eq!(paths, ["profiles.../x", "users.lea.profile"]);
+    }
+
     #[test]
     fn adresses_permises() {
         for ok in ["192.168.1.20", "192.168.1.0/24", "2001:db8::/32", "fe80::1"] {
@@ -651,28 +952,33 @@ mod tests {
             assert!(!is_valid_address(bad), "{bad}");
         }
         let mut c = Config::default();
-        c.filtering.allowed_addresses = vec![" 2001:DB8::1 ".into(), "".into(), "non".into()];
+        default_mut(&mut c).allowed_addresses =
+            vec![" 2001:DB8::1 ".into(), "".into(), "non".into()];
         c.normalize();
-        assert_eq!(c.filtering.allowed_addresses, ["2001:db8::1", "non"]);
+        assert_eq!(
+            default_mut(&mut c).allowed_addresses,
+            ["2001:db8::1", "non"]
+        );
         let issues = c.validate(&Context::default());
         assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].path, "filtering.allowed_addresses");
+        assert_eq!(issues[0].path, "profiles.collegien.allowed_addresses");
     }
 
     #[test]
     fn adresses_bloquees() {
         let mut c = Config::default();
-        c.filtering.allowed_addresses = vec!["192.168.1.0/24".into()];
+        default_mut(&mut c).allowed_addresses = vec!["192.168.1.0/24".into()];
         // un appareil d'un réseau permis peut être bloqué
-        c.filtering.blocked_addresses = vec![" 192.168.1.5 ".into(), "2001:DB8::/32".into()];
+        default_mut(&mut c).blocked_addresses =
+            vec![" 192.168.1.5 ".into(), "2001:DB8::/32".into()];
         c.normalize();
         assert_eq!(
-            c.filtering.blocked_addresses,
+            default_mut(&mut c).blocked_addresses,
             ["192.168.1.5", "2001:db8::/32"]
         );
         assert!(c.validate(&Context::default()).is_empty());
         // le même réseau, écrit autrement ; la boucle locale ; une adresse illisible
-        c.filtering.blocked_addresses = vec![
+        default_mut(&mut c).blocked_addresses = vec![
             "192.168.1.7/24".into(),
             "127.0.0.10".into(),
             "::1".into(),
@@ -680,8 +986,8 @@ mod tests {
         ];
         let issues = c.validate(&Context::default());
         let paths: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
-        let bad = "filtering.blocked_addresses";
-        assert_eq!(paths, ["filtering", bad, bad, bad]);
+        let bad = "profiles.collegien.blocked_addresses";
+        assert_eq!(paths, ["profiles.collegien", bad, bad, bad]);
     }
 
     #[test]
@@ -721,6 +1027,9 @@ mod tests {
     fn configuration_par_defaut_valable_et_relue() {
         let c = Config::default();
         assert!(c.validate(&Context::from_catalog()).is_empty());
+        let mut n = c.clone();
+        n.normalize();
+        assert_eq!(n.profiles[CHILD], c.profiles[CHILD]);
         let text = c.to_toml();
         assert_eq!(Config::from_toml(&text).unwrap(), c);
         assert_eq!(Config::from_toml("").unwrap(), c);
@@ -804,8 +1113,8 @@ mod tests {
         )
         .unwrap();
         c.normalize();
-        assert_eq!(c.filtering.blacklist, ["adult", "kidwarden_pub"]);
-        assert_eq!(c.filtering.whitelist, ["kidwarden_systeme"]);
+        assert_eq!(default_mut(&mut c).blacklist, ["adult", "kidwarden_pub"]);
+        assert_eq!(default_mut(&mut c).whitelist, ["kidwarden_systeme"]);
         assert!(c.validate(&Context::from_catalog()).is_empty());
     }
 
@@ -821,14 +1130,14 @@ mod tests {
     #[test]
     fn validation() {
         let mut c = Config::default();
-        c.filtering.blacklist.push("inexistante".into());
-        c.filtering.blocked_domains = vec!["Exemple.COM.".into(), "pas un domaine".into()];
-        c.filtering.allowed_domains = vec!["exemple.com".into()];
+        default_mut(&mut c).blacklist.push("inexistante".into());
+        default_mut(&mut c).blocked_domains = vec!["Exemple.COM.".into(), "pas un domaine".into()];
+        default_mut(&mut c).allowed_domains = vec!["exemple.com".into()];
         c.updates.interval_days = 0;
         c.users.insert("fantome".into(), User::default());
         c.normalize();
         assert_eq!(
-            c.filtering.blocked_domains,
+            default_mut(&mut c).blocked_domains,
             ["exemple.com", "pas un domaine"]
         );
         let mut ctx = Context::from_catalog();
@@ -838,9 +1147,9 @@ mod tests {
         assert_eq!(
             paths,
             [
-                "filtering.blacklist",
-                "filtering.blocked_domains",
-                "filtering",
+                "profiles.collegien.blacklist",
+                "profiles.collegien.blocked_domains",
+                "profiles.collegien",
                 "updates.interval_days",
                 "users.fantome"
             ],

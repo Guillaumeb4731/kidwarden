@@ -248,6 +248,21 @@ pub struct DnsStatus {
     #[serde(default)]
     pub missing: Vec<String>,
     pub last_error: Option<Text>,
+    /// Détail par profil en usage : un résolveur chacun, en route seulement quand un de
+    /// ses comptes a une session (le dernier utilisé reste prêt).
+    #[serde(default)]
+    pub profiles: Vec<ResolverStatus>,
+}
+
+/// Le résolveur d'un profil.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolverStatus {
+    pub profile: String,
+    /// Il doit tourner.
+    pub wanted: bool,
+    pub responding: bool,
+    pub blocked: u64,
+    pub allowed: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

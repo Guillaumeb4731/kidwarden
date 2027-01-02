@@ -4,7 +4,7 @@
 //! comptes d'un annuaire (LDAP, Active Directory, systemd-homed).
 
 use crate::protocol::SystemUser;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Bornes UID_MIN et UID_MAX lues dans le texte de /etc/login.defs.
 pub fn uid_range(login_defs: &str) -> (u32, u32) {
@@ -224,6 +224,11 @@ pub fn filtered_uids(
         ranges = subtract(ranges, r);
         ranges.push(r);
     }
+    merge(ranges)
+}
+
+/// Plages triées et disjointes.
+fn merge(mut ranges: Vec<UidRange>) -> Vec<UidRange> {
     ranges.sort_unstable();
     let mut out: Vec<UidRange> = Vec::new();
     for (a, b) in ranges {
@@ -235,9 +240,92 @@ pub fn filtered_uids(
     out
 }
 
+/// Répartit les uid filtrés (voir [`filtered_uids`]) entre les profils. Un uid n'est que
+/// dans un profil ; ceux de comptes inconnus sont dans `default`.
+pub fn profile_uids<'a>(
+    users: &[SystemUser],
+    profile_of: impl Fn(&SystemUser) -> Option<&'a str>,
+    default: &'a str,
+    passwd: &str,
+    subuid: &str,
+    login_defs: &str,
+) -> BTreeMap<&'a str, Vec<UidRange>> {
+    let all = |u: &SystemUser| profile_of(u).is_none();
+    let mut rest = filtered_uids(users, all, passwd, subuid, login_defs);
+    let mut members: BTreeMap<&str, Vec<&SystemUser>> = BTreeMap::new();
+    for u in users {
+        if let Some(p) = profile_of(u) {
+            members.entry(p).or_default().push(u);
+        }
+    }
+    let own: Vec<UidRange> = members.values().flatten().map(|u| (u.uid, u.uid)).collect();
+    let mut taken = Vec::new();
+    let mut out = BTreeMap::new();
+    for (profile, users) in members.iter().filter(|(p, _)| **p != default) {
+        let mut ranges: Vec<UidRange> = users.iter().map(|u| (u.uid, u.uid)).collect();
+        for sub in subordinate(subuid, users) {
+            // jamais l'uid d'un autre compte, ni une plage déjà donnée
+            let free = own.iter().chain(&taken);
+            ranges.extend(free.fold(vec![sub], |r, t| subtract(r, *t)));
+        }
+        let ranges = merge(ranges);
+        taken.extend(&ranges);
+        out.insert(*profile, ranges);
+    }
+    for t in taken {
+        rest = subtract(rest, t);
+    }
+    out.insert(default, rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uid_par_profil() {
+        let user = |name: &str, uid| SystemUser {
+            name: name.into(),
+            uid,
+            admin: false,
+        };
+        let users = [
+            user("parent", 1000),
+            user("lea", 1001),
+            user("tom", 1002),
+            user("zoe", 1003),
+        ];
+        let of = |u: &SystemUser| match u.name.as_str() {
+            "parent" => None,
+            "lea" => Some("enfant"),
+            "tom" => Some("ado"),
+            _ => Some("collegien"),
+        };
+        // plages subordonnées : celle de tom empiète sur celle de lea
+        let subuid = "lea:100000:1000\ntom:100500:1000\nparent:300000:10\n";
+        let got = profile_uids(&users, of, "collegien", "", subuid, "");
+        let all = filtered_uids(&users, |u| of(u).is_none(), "", subuid, "");
+        let inside = |r: &[UidRange], u: u32| r.iter().any(|(a, b)| (*a..=*b).contains(&u));
+        let owner = |uid| -> Vec<&str> {
+            let of = got.iter().filter(|(_, r)| inside(r, uid));
+            of.map(|(p, _)| *p).collect()
+        };
+        assert_eq!(owner(1001), ["enfant"]);
+        assert_eq!(owner(1002), ["ado"]);
+        assert_eq!(owner(1003), ["collegien"]);
+        // compte inconnu : profil par défaut ; compte privilégié : aucun
+        assert_eq!(owner(1500), ["collegien"]);
+        assert!(owner(1000).is_empty() && owner(300_005).is_empty());
+        // un uid de conteneur partagé n'a qu'un profil
+        for uid in [100_000, 100_700, 101_400] {
+            assert_eq!(owner(uid).len(), 1, "{uid}");
+        }
+        // rien n'échappe au filtrage en chemin
+        let mut joined = merge(got.values().flatten().copied().collect());
+        joined.dedup();
+        assert_eq!(joined, all);
+    }
 
     #[test]
     fn comptes_humains() {

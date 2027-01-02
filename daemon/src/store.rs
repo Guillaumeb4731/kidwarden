@@ -60,7 +60,11 @@ impl Store {
                 Ok((c, old)) => {
                     // au format actuel tout de suite : dans un ancien fichier, un
                     // réglage de compte modifié à la main serait mal compris
-                    let written = if old { store.write(&c) } else { Ok(()) };
+                    let written = if old {
+                        store.keep_old().and_then(|()| store.write(&c))
+                    } else {
+                        Ok(())
+                    };
                     if let Err(e) = written {
                         eprintln!("{}", t::save_failed(&e.to_string()));
                     }
@@ -122,6 +126,14 @@ impl Store {
         self.revision += 1;
         self.error = None;
         Ok(self.revision)
+    }
+
+    /// Garde à côté le fichier d'une ancienne version, que celle-ci ne saurait plus lire
+    /// une fois réécrit : il suffit de le remettre pour revenir en arrière.
+    fn keep_old(&self) -> std::io::Result<()> {
+        let mut name = self.path.clone().into_os_string();
+        name.push(".v1");
+        fs::copy(&self.path, name).map(drop)
     }
 
     /// Écriture atomique : fichier temporaire du même dossier, fsync, renommage.
@@ -194,7 +206,7 @@ mod tests {
         s.refresh();
         assert_eq!(s.revision(), 3);
         assert_eq!(
-            s.config().filtering.mode,
+            s.config().profiles["ado"].mode,
             kidwarden_core::config::Mode::Whitelist
         );
 

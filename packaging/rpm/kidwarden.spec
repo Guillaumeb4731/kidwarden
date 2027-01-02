@@ -63,14 +63,15 @@ fi
 %postun
 systemctl daemon-reload || :
 if [ "$1" -eq 0 ]; then
-    rm -rf /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt
+    rm -rf /var/lib/kidwarden /var/cache/kidwarden-dnscrypt /var/log/kidwarden-dnscrypt \
+        /var/cache/private/kidwarden-dnscrypt /var/log/private/kidwarden-dnscrypt
 fi
 
 %files
 /usr/bin/kidwardend
 /usr/bin/kidwardenctl
 /usr/lib/systemd/system/kidwardend.service
-/usr/lib/systemd/system/kidwarden-dnscrypt.service
+/usr/lib/systemd/system/kidwarden-dnscrypt@.service
 /usr/lib/systemd/system/kidwarden-firewall.service
 /usr/share/polkit-1/actions/org.kidwarden.policy
 /usr/share/applications/kidwarden-time-left.desktop

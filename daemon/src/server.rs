@@ -124,7 +124,10 @@ async fn handle(shared: &Shared, conn: &mut Conn, req: Request) -> Response {
                 config_path: store.path().display().to_string(),
                 revision: store.revision(),
                 filtering_enabled: c.filtering.enabled,
-                mode: c.filtering.mode,
+                mode: c
+                    .profiles
+                    .get(&c.filtering.default_profile)
+                    .map_or_else(Default::default, |p| p.mode),
                 time_limits_enabled: c.time_limits.enabled,
                 config_error: store.error().cloned(),
                 uptime_secs: shared.started.elapsed().as_secs(),
@@ -242,11 +245,13 @@ fn check(config: &mut Config, current: &Config, lists: &Lists) -> Result<(), Res
     for c in lists.index().map(|i| i.categories).unwrap_or_default() {
         ctx.add_category(&c.name, c.blacklist, c.whitelist);
     }
-    for c in &current.filtering.blacklist {
-        ctx.add_category(c, true, false);
-    }
-    for c in &current.filtering.whitelist {
-        ctx.add_category(c, false, true);
+    for p in current.profiles.values() {
+        for c in &p.blacklist {
+            ctx.add_category(c, true, false);
+        }
+        for c in &p.whitelist {
+            ctx.add_category(c, false, true);
+        }
     }
     let mut known: BTreeSet<String> = current.users.keys().cloned().collect();
     known.extend(
