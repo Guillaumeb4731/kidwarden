@@ -18,7 +18,8 @@ tous été refaits à chaque version. Une case vide veut dire « non vérifié �
 | Temps web : décompte et coupure | ✓ | ✓ | ✓ | ✓ | |
 | Horaires : verrouillage et fermeture de session | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Avertissements à l'écran | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Liste blanche stricte | ✓ | ✓ | ✓ | | |
+| Profils de filtrage | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Liste blanche stricte | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Adresses bloquées, permises, hors du temps web | ✓ | ✓ | ✓ | | |
 | Traductions | ✓ | ✓ | | | |
 
@@ -87,10 +88,12 @@ Détail des essais :
 - **Paquets** (Fedora et Ubuntu, machines neuves) : service démarré, `resolve` retiré,
   listes, résolveur et pare-feu en place ; mise à jour, puis désinstallation (et purge) qui
   remettent `nsswitch.conf` et retirent politiques, autorité et table nftables.
-- **Profils de filtrage** (CachyOS) : mise à jour depuis la 0.1.0-rc.15 sans changement pour
-  les comptes ; deux comptes connectés avec deux profils, chacun avec ses règles ; passage
-  d'un enfant à l'autre en trois secondes environ ; profils copiés, renommés, donnés à un
-  compte, réinitialisés et supprimés depuis l'interface et `kidwardenctl`.
+- **Profils de filtrage** (les cinq systèmes) : mise à jour depuis la 0.1.0-rc.15 sans
+  changement pour les comptes ; deux comptes connectés avec deux profils, chacun avec ses
+  règles, y compris en liste blanche stricte et après un redémarrage ; passage d'un enfant à
+  l'autre en trois à quatre secondes ; retrait complet. Sur CachyOS, profils copiés,
+  renommés, donnés à un compte, réinitialisés et supprimés depuis l'interface et
+  `kidwardenctl`.
 - **Traductions** : `kidwardenctl` dans les quatre langues et ses replis, journal du démon
   dans la langue du système, interface en espagnol et en italien.
 
@@ -99,7 +102,7 @@ changement.
 
 ## Pas encore vérifié
 
-- les profils de filtrage ailleurs que sur CachyOS ;
+- la page des profils dans l'interface ailleurs que sur CachyOS ;
 - les comptes d'un serveur LDAP ou Active Directory, et une vraie session invité ;
 - les adresses IPv6 dans une installation complète (les règles l'ont été en réseau isolé) ;
 - une navigation longue en liste blanche stricte ;

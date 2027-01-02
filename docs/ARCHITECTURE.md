@@ -146,8 +146,9 @@ filtrage a son résolveur, `kidwarden-dnscrypt@ID.service`, et ses fichiers dans
   `/var/lib/kidwarden/dnscrypt/profiles.json`. Son résolveur écoute sur le port 225 plus
   l'emplacement. Une liste noire occupe environ 280 Mo de mémoire, une liste blanche 15 Mo :
   seul tourne le résolveur d'un profil dont un compte a une session ouverte. Quand la
-  dernière session se ferme, le dernier résolveur utilisé reste prêt. À l'ouverture de
-  session d'un autre profil, son DNS répond au bout de trois secondes environ en liste noire.
+  dernière session se ferme, ou après un redémarrage, les derniers utilisés restent prêts. À l'ouverture de
+  session d'un autre profil, son DNS répond au bout de trois à quatre secondes en liste noire. Un programme
+  qui demande un nom pendant ce temps peut attendre sa nouvelle tentative, cinq secondes.
   Limite : un compte filtré sans session (tâche planifiée) peut ne pas avoir de DNS.
 - **Quand** : au démarrage du démon, après un enregistrement, après une mise à jour
   des listes, et toutes les 60 s (fichier modifié à la main, réseau). Les fichiers

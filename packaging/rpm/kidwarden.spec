@@ -77,7 +77,9 @@ fi
 /usr/share/applications/kidwarden-time-left.desktop
 /usr/share/icons/hicolor/scalable/apps/kidwarden-time-left.svg
 /usr/share/icons/hicolor/256x256/apps/kidwarden-time-left.png
+%dir /usr/share/doc/kidwarden
 %doc /usr/share/doc/kidwarden/README.md
+%dir /usr/share/licenses/kidwarden
 %license /usr/share/licenses/kidwarden/LICENSE
 
 %files gui
