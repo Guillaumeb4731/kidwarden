@@ -36,16 +36,6 @@ use tokio::sync::Notify;
 pub const DEFAULT_DIR: &str = "/var/lib/kidwarden/dnscrypt";
 /// Modèle de service : le profil vient après « @ ».
 pub const DEFAULT_UNIT: &str = "kidwarden-dnscrypt@.service";
-/// Service unique des versions sans profils (jusqu'à la 0.1.0).
-pub const OLD_UNIT: &str = "kidwarden-dnscrypt.service";
-/// Fichiers de ces versions, directement dans `DEFAULT_DIR`.
-const OLD_FILES: &[&str] = &[
-    "allowed-names.txt",
-    "applied.json",
-    "blocked-names.txt",
-    "cloaking-rules.txt",
-    "dnscrypt-proxy.toml",
-];
 /// Vérification périodique (fichier modifié à la main, réseau, service arrêté).
 const TICK: Duration = Duration::from_secs(60);
 /// Après un échec du service, on attend avant de le relancer.
@@ -200,9 +190,6 @@ impl Dns {
             .keys()
             .filter_map(|p| Some((p.clone(), load(&dir.join(p).join(APPLIED))?)))
             .collect();
-        for f in OLD_FILES {
-            let _ = fs::remove_file(dir.join(f));
-        }
         Ok(Arc::new(Self {
             dir,
             unit,
@@ -233,10 +220,6 @@ impl Dns {
     pub async fn run(self: Arc<Self>, shared: Arc<Shared>) {
         let config = shared.store.lock().await.config().clone();
         shared.hours.restore(&config);
-        if self.unit.is_some() {
-            // encore en mémoire après la mise à jour qui l'a remplacé
-            let _ = Service::new(OLD_UNIT.to_owned()).stop().await;
-        }
         loop {
             let accounts = crate::accounts::stamp();
             self.apply(&shared).await;

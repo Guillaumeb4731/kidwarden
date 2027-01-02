@@ -99,9 +99,7 @@ préparation faite par `adapt`.
   sources publiques sont lues en HTTPS. Si une source ne répond pas, ou renvoie une
   liste anormalement courte, sa dernière version valable est reprise.
 - **Catégories livrées avec KidWarden** : `adultsearchengine`, `kidwarden_pub` et
-  `kidwarden_systeme` sont intégrées au binaire. Jusqu'à la 0.1.0-rc.6, les deux
-  dernières s'appelaient `ctparental` et `wctparental` : le démon convertit la
-  configuration et les listes déjà téléchargées. Quand une nouvelle version change ces
+  `kidwarden_systeme` sont intégrées au binaire. Quand une nouvelle version change ces
   catégories, le démon les met à jour à son démarrage, sans réseau.
 - **`adultsearchengine`** : moteurs dont la recherche sécurisée ne peut pas être imposée
   par le DNS. S'y ajoutent des adresses secondaires de moteurs sûrs : `html` et `lite` de
@@ -197,8 +195,7 @@ quand le filtrage est désactivé.
   défaut. Les adresses affichées par `kidwardenctl firewall` additionnent tous les profils.
 - **Adresses bloquées** (`blocked_addresses`) : rejetées en sortie pour les comptes du
   profil, tant que le filtrage est activé. Elles l'emportent sur les adresses permises :
-  on peut permettre un réseau et y bloquer un appareil. Jusqu'à la 0.1.0-rc.7, elles
-  l'étaient pour tous les comptes, root compris.
+  on peut permettre un réseau et y bloquer un appareil.
 - **Étendue des règles** (`daemon/src/accounts.rs`, `core/src/users.rs`) : les règles portent
   sur des plages d'uid. Tout uid de compte humain est filtré, même inconnu : un compte
   d'annuaire ou tout juste créé l'est dès sa première connexion. En sont retirés :

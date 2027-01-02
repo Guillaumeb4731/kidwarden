@@ -117,12 +117,11 @@ export const es: Messages = {
   },
   profiles: {
     lead: "Un perfil reúne reglas de filtrado. Dé uno a cada menor en «Cuentas y horarios».",
-    names: { enfant: "Niño", collegien: "Preadolescente", ado: "Adolescente", mon_filtrage: "Mi filtrado" },
+    names: { enfant: "Niño", collegien: "Preadolescente", ado: "Adolescente" },
     about: {
       enfant: "Para los más pequeños: solo se puede acceder a los sitios elegidos.",
       collegien: "Protección amplia: sitios para adultos, redes sociales, chats y foros bloqueados.",
       ado: "Protección básica: sitios para adultos, peligrosos o maliciosos bloqueados.",
-      mon_filtrage: "Sus ajustes anteriores a los perfiles, sin cambios.",
     },
     white: "Solo se puede acceder a los sitios permitidos.",
     black: "Se puede acceder a todo salvo lo bloqueado.",

@@ -791,12 +791,6 @@ texts! {
         es: "generador aleatorio no disponible",
         it: "generatore casuale non disponibile",
     }
-    pub fn no_common_name() {
-        fr: "autorité sans nom commun",
-        en: "authority without a common name",
-        es: "autoridad sin nombre común",
-        it: "autorità senza nome comune",
-    }
     pub fn not_json_object() {
         fr: "le fichier n'est pas un objet JSON",
         en: "the file is not a JSON object",

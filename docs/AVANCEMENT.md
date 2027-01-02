@@ -28,9 +28,9 @@ Détail des essais :
 - **Autorisation** (Fedora) : administrateur accepté, mauvais mot de passe refusé.
 - **Filtrage** (Fedora) : un compte filtré est redirigé même s'il interroge 8.8.8.8, ses
   adresses bloquées et le port 853 sont rejetés ; root et les comptes privilégiés passent.
-- **Comptes privilégiés** (Fedora et Ubuntu, mise à jour depuis la rc.4) : anciens réglages
-  convertis, administrateurs exemptés, filtrés de nouveau quand ils perdent leurs droits ou
-  sur un choix fait dans l'interface ; un administrateur « limité » n'est pas verrouillé.
+- **Comptes privilégiés** (Fedora et Ubuntu) : administrateurs exemptés, filtrés de
+  nouveau quand ils perdent leurs droits ou sur un choix fait dans l'interface ; un
+  administrateur « limité » n'est pas verrouillé.
 - **Comptes filtrés par défaut** (Fedora et Ubuntu) : compte tout juste créé, uid inconnu et
   conteneurs d'un compte filtré bloqués aussitôt ; ceux d'un administrateur, root et les
   services passent. Compte invité créé par le script de LightDM (Ubuntu) filtré en une à deux
@@ -88,9 +88,8 @@ Détail des essais :
 - **Paquets** (Fedora et Ubuntu, machines neuves) : service démarré, `resolve` retiré,
   listes, résolveur et pare-feu en place ; mise à jour, puis désinstallation (et purge) qui
   remettent `nsswitch.conf` et retirent politiques, autorité et table nftables.
-- **Profils de filtrage** (les cinq systèmes) : mise à jour depuis la 0.1.0-rc.15 sans
-  changement pour les comptes ; deux comptes connectés avec deux profils, chacun avec ses
-  règles, y compris en liste blanche stricte et après un redémarrage ; passage d'un enfant à
+- **Profils de filtrage** (les cinq systèmes) : deux comptes connectés avec deux profils,
+  chacun avec ses règles, y compris en liste blanche stricte et après un redémarrage ; passage d'un enfant à
   l'autre en trois à quatre secondes ; retrait complet. Sur CachyOS, profils copiés,
   renommés, donnés à un compte, réinitialisés et supprimés depuis l'interface et
   `kidwardenctl`.

@@ -236,8 +236,7 @@ fn sync(dir: &Path, root: &Path, config: Option<&Config>, now: u64) -> BrowsersS
         }
     }
     for st in old {
-        let distribution = firefox::distribution_of(root, &st.path);
-        if let Err(e) = firefox::remove(&st, distribution.as_deref()) {
+        if let Err(e) = firefox::remove(&st) {
             errors.push(Text::ctx(shown(root, &st.path), e));
             a.firefox.push(st);
         }

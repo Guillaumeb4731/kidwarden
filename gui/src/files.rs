@@ -164,13 +164,6 @@ mod tests {
         let mode = fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
 
-        // réglages d'une ancienne version : noms de catégories convertis
-        fs::write(&path, "[filtering]\nblacklist = ['ctparental']\n").unwrap();
-        assert_eq!(
-            read(&path).unwrap().profiles["mon_filtrage"].blacklist,
-            ["kidwarden_pub"]
-        );
-
         let refused = |data: &[u8]| {
             fs::write(&path, data).unwrap();
             let e = read(&path).unwrap_err();

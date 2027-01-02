@@ -332,7 +332,6 @@ Comandi:
     fn child() { fr: "Enfant", en: "Child", es: "Niño", it: "Bambino", }
     fn middle() { fr: "Collégien", en: "Preteen", es: "Preadolescente", it: "Preadolescente", }
     fn teen() { fr: "Ado", en: "Teen", es: "Adolescente", it: "Adolescente", }
-    fn my_filtering() { fr: "Mon filtrage", en: "My filtering", es: "Mi filtrado", it: "Il mio filtraggio", }
     pub fn both() { fr: "les deux", en: "both", es: "ambas", it: "entrambe", }
     pub fn kind_white() { fr: "blanche", en: "white", es: "blanca", it: "bianca", }
     pub fn kind_black() { fr: "noire", en: "black", es: "negra", it: "nera", }
@@ -578,7 +577,6 @@ pub fn profile_name(id: &str) -> Option<Text> {
         "enfant" => child(),
         "collegien" => middle(),
         "ado" => teen(),
-        "mon_filtrage" => my_filtering(),
         _ => return None,
     })
 }

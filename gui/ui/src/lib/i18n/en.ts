@@ -117,12 +117,11 @@ export const en: Messages = {
   },
   profiles: {
     lead: "A profile is a set of filtering rules. Give one to each child in “Accounts and schedules”.",
-    names: { enfant: "Child", collegien: "Preteen", ado: "Teen", mon_filtrage: "My filtering" },
+    names: { enfant: "Child", collegien: "Preteen", ado: "Teen" },
     about: {
       enfant: "For the youngest: only the chosen sites can be reached.",
       collegien: "Broad protection: adult sites, social networks, chats and forums are blocked.",
       ado: "Basic protection: adult, dangerous and malicious sites are blocked.",
-      mon_filtrage: "Your settings from before profiles, kept as they were.",
     },
     white: "Only the allowed sites can be reached.",
     black: "Everything can be reached except what is blocked.",

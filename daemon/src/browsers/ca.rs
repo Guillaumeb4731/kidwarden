@@ -33,10 +33,8 @@ const RENEW_BEFORE: i64 = 365 * 86400;
 struct Meta {
     hosts: Vec<String>,
     not_after: i64,
-    /// Nom commun du sujet : il faut le même pour signer (absent : autorité d'une
-    /// version précédente, recréée).
-    #[serde(default)]
-    common_name: Option<String>,
+    /// Nom commun du sujet : il faut le même pour signer.
+    common_name: String,
 }
 
 /// L'autorité en place.
@@ -141,11 +139,12 @@ pub fn ensure(dir: &Path, now: i64) -> io::Result<Ca> {
     let meta: Option<Meta> = fs::read(dir.join(META))
         .ok()
         .and_then(|t| serde_json::from_slice(&t).ok());
-    let reusable = meta.as_ref().is_some_and(|m| {
-        m.hosts == wanted && m.not_after - now > RENEW_BEFORE && m.common_name.is_some()
-    }) && fs::read_to_string(dir.join(KEY))
-        .ok()
-        .is_some_and(|k| KeyPair::from_pem(&k).is_ok());
+    let reusable = meta
+        .as_ref()
+        .is_some_and(|m| m.hosts == wanted && m.not_after - now > RENEW_BEFORE)
+        && fs::read_to_string(dir.join(KEY))
+            .ok()
+            .is_some_and(|k| KeyPair::from_pem(&k).is_ok());
     if reusable {
         if let Ok(ca) = fs::read_to_string(dir.join(CERT)).and_then(Ca::from_pem) {
             return Ok(ca);
@@ -187,7 +186,7 @@ fn create(dir: &Path, hosts: &[String], now: i64) -> io::Result<Ca> {
     let meta = Meta {
         hosts: hosts.to_vec(),
         not_after,
-        common_name: Some(common_name),
+        common_name,
     };
     write_atomic(
         &dir.join(META),
@@ -215,13 +214,10 @@ fn ca_params(common_name: &str) -> CertificateParams {
 pub fn issuer(dir: &Path) -> io::Result<(Ca, Issuer<'static, KeyPair>)> {
     let meta: Meta =
         serde_json::from_slice(&fs::read(dir.join(META))?).map_err(|e| invalid(&e.to_string()))?;
-    let cn = meta
-        .common_name
-        .ok_or_else(|| invalid(&crate::texts::no_common_name().to_string()))?;
     let key = KeyPair::from_pem(&fs::read_to_string(dir.join(KEY))?)
         .map_err(|e| invalid(&e.to_string()))?;
     let ca = Ca::from_pem(fs::read_to_string(dir.join(CERT))?)?;
-    Ok((ca, Issuer::new(ca_params(&cn), key)))
+    Ok((ca, Issuer::new(ca_params(&meta.common_name), key)))
 }
 
 fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {

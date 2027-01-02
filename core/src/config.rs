@@ -41,8 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// Version du format de fichier. 1 : un seul filtrage pour tous les comptes ; 2 : des
-/// profils de filtrage.
+/// Version du format de fichier.
 pub const CONFIG_VERSION: u32 = 2;
 
 /// Profils fournis : pour les petits (liste blanche), pour les collégiens (liste noire
@@ -50,19 +49,11 @@ pub const CONFIG_VERSION: u32 = 2;
 pub const CHILD: &str = "enfant";
 pub const MIDDLE: &str = "collegien";
 pub const TEEN: &str = "ado";
-/// Profil qui reprend le filtrage commun de la version 1.
-pub const MIGRATED: &str = "mon_filtrage";
 
 /// Profils au plus : chacun a ses ports sur la boucle locale.
 pub const MAX_PROFILES: usize = 16;
 /// Longueur du nom affiché d'un profil, en caractères.
 const MAX_PROFILE_NAME: usize = 40;
-
-/// Catégories renommées après la 0.1.0-rc.6 : ancien nom, nouveau nom.
-pub const RENAMED: [(&str, &str); 2] = [
-    ("ctparental", "kidwarden_pub"),
-    ("wctparental", "kidwarden_systeme"),
-];
 
 /// Catégories cochées par défaut (celles de « Réinitialiser les catégories » de CTparental,
 /// sans « ossi » : les domaines ajoutés à la main sont dans `blocked_domains`).
@@ -119,10 +110,6 @@ pub struct Config {
     /// Réglages par compte, repérés par leur nom de connexion.
     #[serde(default)]
     pub users: BTreeMap<String, User>,
-    /// Ancien interrupteur général, jusqu'à la 0.1.0-rc.4 : lu, puis repris par
-    /// `from_toml`, jamais réécrit.
-    #[serde(default, rename = "privileged", skip_serializing)]
-    old_privileged: Option<OldPrivileged>,
 }
 
 fn config_version() -> u32 {
@@ -140,7 +127,6 @@ impl Default for Config {
             dns: Dns::default(),
             browsers: Browsers::default(),
             users: BTreeMap::new(),
-            old_privileged: None,
         }
     }
 }
@@ -335,13 +321,6 @@ impl Default for TimeLimits {
     }
 }
 
-/// Ancienne section `[privileged]`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct OldPrivileged {
-    enabled: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Updates {
@@ -473,32 +452,7 @@ impl Context {
 impl Config {
     /// Lit un fichier TOML.
     pub fn from_toml(text: &str) -> Result<Self, String> {
-        Self::from_toml_or_old(text).map(|(config, _)| config)
-    }
-
-    /// Comme `from_toml` ; dit aussi si le fichier est d'une ancienne version : avec
-    /// l'ancienne section `[privileged]`, ou sans profils.
-    ///
-    /// Ancienne section : ces versions écrivaient `privileged = false` pour tout compte
-    /// réglé, et `true` était sans effet quand la section était désactivée : seul un
-    /// `true` qui avait un effet est un choix à garder.
-    pub fn from_toml_or_old(text: &str) -> Result<(Self, bool), String> {
-        let table: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
-        let single = is_single(&table);
-        let mut config: Self = if single {
-            with_profiles(table).try_into()
-        } else {
-            // relu depuis le texte : les erreurs disent la ligne
-            toml::from_str(text)
-        }
-        .map_err(|e| e.to_string())?;
-        let Some(old) = config.old_privileged.take() else {
-            return Ok((config, single));
-        };
-        for user in config.users.values_mut() {
-            user.privileged = user.privileged.filter(|p| *p && old.enabled);
-        }
-        Ok((config, true))
+        toml::from_str(text).map_err(|e| e.to_string())
     }
 
     /// Ce compte échappe-t-il au filtrage ? Le réglage du compte l'emporte ; sans
@@ -560,8 +514,7 @@ impl Config {
         format!("{}\n\n{body}", texts::config_header())
     }
 
-    /// Met les listes en forme : catégories renommées, domaines en minuscules, sans
-    /// doublons, triés.
+    /// Met les listes en forme : domaines en minuscules, sans doublons, triés.
     pub fn normalize(&mut self) {
         // les profils fournis sont toujours là ; un fichier déjà plein reste valable tel quel
         for (id, p) in shipped_profiles() {
@@ -574,9 +527,6 @@ impl Config {
             for list in [&mut f.blacklist, &mut f.whitelist] {
                 for c in list.iter_mut() {
                     *c = c.trim().to_owned();
-                    if let Some((_, new)) = RENAMED.iter().find(|(old, _)| c == old) {
-                        *c = (*new).to_owned();
-                    }
                 }
                 list.retain(|c| !c.is_empty());
                 list.sort();
@@ -736,46 +686,6 @@ impl Config {
     }
 }
 
-/// Fichier de la version 1 : un filtrage commun, dans `[filtering]` et `[safesearch]`.
-fn is_single(table: &toml::Table) -> bool {
-    match table.get("version") {
-        Some(v) => v.as_integer() == Some(1),
-        // écrit à la main, sans version
-        None => {
-            table.contains_key("safesearch")
-                || table
-                    .get("filtering")
-                    .and_then(|f| f.as_table())
-                    .is_some_and(|f| f.keys().any(|k| k != "enabled" && k != "default_profile"))
-        }
-    }
-}
-
-/// Passe un fichier de la version 1 aux profils : le filtrage commun devient le profil
-/// [`MIGRATED`], celui de tous les comptes filtrés, à côté des profils fournis.
-fn with_profiles(mut table: toml::Table) -> toml::Table {
-    let mut mine = toml::Table::new();
-    if let Some(toml::Value::Table(f)) = table.get_mut("filtering") {
-        let enabled = f.remove("enabled");
-        mine = std::mem::take(f);
-        f.extend(enabled.map(|e| ("enabled".to_owned(), e)));
-    }
-    if let Some(s) = table.remove("safesearch") {
-        mine.insert("safesearch".into(), s);
-    }
-    let filtering = table
-        .entry("filtering")
-        .or_insert_with(|| toml::Table::new().into());
-    if let Some(f) = filtering.as_table_mut() {
-        f.insert("default_profile".into(), MIGRATED.into());
-    }
-    let mut profiles = toml::Table::try_from(shipped_profiles()).expect("profils sérialisables");
-    profiles.insert(MIGRATED.into(), mine.into());
-    table.insert("profiles".into(), profiles.into());
-    table.insert("version".into(), i64::from(CONFIG_VERSION).into());
-    table
-}
-
 fn normalize_addresses(list: &mut Vec<String>) {
     for a in list.iter_mut() {
         *a = a.trim().to_ascii_lowercase();
@@ -904,34 +814,6 @@ mod tests {
 
     fn default_mut(c: &mut Config) -> &mut Profile {
         c.profiles.get_mut(&c.filtering.default_profile).unwrap()
-    }
-
-    /// Un fichier de la version 1 : mêmes réglages, dans un profil donné à tous.
-    #[test]
-    fn filtrage_commun_repris() {
-        let text = "version = 1\n[filtering]\nenabled = false\nmode = 'whitelist'\n\
-                    blacklist = ['adult']\nblocked_domains = ['a.fr']\n\
-                    [safesearch]\nyoutube = false\n\
-                    [users.parent]\nprivileged = true\n[users.lea]\ntime_limits = true\n";
-        let (c, old) = Config::from_toml_or_old(text).unwrap();
-        assert!(old && !c.filtering.enabled && c.version == 2);
-        assert_eq!(c.filtering.default_profile, MIGRATED);
-        let p = &c.profiles[MIGRATED];
-        assert_eq!(
-            (p.mode, &p.blacklist[..]),
-            (Mode::Whitelist, &["adult".to_owned()][..])
-        );
-        assert_eq!(p.blocked_domains, ["a.fr"]);
-        assert!(!p.safesearch.youtube && p.safesearch.google);
-        assert_eq!(c.profiles.len(), 4);
-        assert_eq!(c.users["parent"].privileged, Some(true));
-        assert!(c.validate(&Context::from_catalog()).is_empty());
-        // réécrit puis relu : plus une ancienne version
-        assert_eq!(Config::from_toml_or_old(&c.to_toml()).unwrap(), (c, false));
-        // sans section : les réglages par défaut d'alors
-        let (c, _) = Config::from_toml_or_old("version = 1").unwrap();
-        assert_eq!(c.profiles[MIGRATED], Profile::default());
-        assert!(Config::from_toml("version = 1\n[filtering]\nautre = 1").is_err());
     }
 
     #[test]
@@ -1122,43 +1004,11 @@ mod tests {
     }
 
     #[test]
-    fn ancienne_section_privileged() {
-        let read = |enabled| {
-            Config::from_toml_or_old(&format!(
-                "[privileged]\nenabled = {enabled}\n[users.a]\nprivileged = true\n\
-                 [users.b]\nprivileged = false\n"
-            ))
-            .unwrap()
-        };
-        let (on, old) = read(true);
-        assert!(old);
-        assert_eq!(on.users["a"].privileged, Some(true));
-        assert_eq!(on.users["b"].privileged, None);
-        let (off, old) = read(false);
-        assert!(old);
-        assert_eq!(off.users["a"].privileged, None);
-        assert!(!off.to_toml().contains("privileged"));
-        assert!(!Config::from_toml_or_old("").unwrap().1);
-        assert!(Config::from_toml("[privileged]\nautre = 1").is_err());
-    }
-
-    #[test]
-    fn categories_renommees() {
-        let mut c = Config::from_toml(
-            "[filtering]\nblacklist = ['ctparental', 'adult', 'kidwarden_pub']\n\
-             whitelist = ['wctparental']\n",
-        )
-        .unwrap();
-        c.normalize();
-        assert_eq!(default_mut(&mut c).blacklist, ["adult", "kidwarden_pub"]);
-        assert_eq!(default_mut(&mut c).whitelist, ["kidwarden_systeme"]);
-        assert!(c.validate(&Context::from_catalog()).is_empty());
-    }
-
-    #[test]
     fn erreurs_de_lecture() {
         assert!(Config::from_toml("[filtering]\nmode = \"grey\"").is_err());
         assert!(Config::from_toml("inconnu = 1").is_err());
+        let c = Config::from_toml("version = 1").unwrap();
+        assert_eq!(c.validate(&Context::default())[0].path, "version");
         let e =
             Config::from_toml("[users.a.schedule.monday]\nhours = [\"9:00-10:00\"]").unwrap_err();
         assert!(e.contains("HH:MM-HH:MM"), "{e}");

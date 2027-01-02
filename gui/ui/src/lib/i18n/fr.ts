@@ -118,12 +118,11 @@ export const fr = {
   },
   profiles: {
     lead: "Un profil regroupe des règles de filtrage. Donnez-en un à chaque enfant, dans « Comptes et horaires ».",
-    names: { enfant: "Enfant", collegien: "Collégien", ado: "Ado", mon_filtrage: "Mon filtrage" } as Record<string, string>,
+    names: { enfant: "Enfant", collegien: "Collégien", ado: "Ado" } as Record<string, string>,
     about: {
       enfant: "Pour les plus jeunes : seuls les sites choisis sont accessibles.",
       collegien: "Protection large : sites pour adultes, réseaux sociaux, messageries et forums bloqués.",
       ado: "Protection de base : sites pour adultes, dangereux ou malveillants bloqués.",
-      mon_filtrage: "Vos réglages d'avant les profils, repris tels quels.",
     } as Record<string, string>,
     white: "Seuls les sites permis sont accessibles.",
     black: "Tout est accessible sauf ce qui est bloqué.",

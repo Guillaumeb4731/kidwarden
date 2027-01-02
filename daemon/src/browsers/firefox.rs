@@ -83,14 +83,6 @@ fn distribution(root: &Path, marks: &[&str]) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Fichier de la distribution du navigateur qui lit `policies`.
-pub fn distribution_of(root: &Path, policies: &Path) -> Option<PathBuf> {
-    VARIANTS
-        .iter()
-        .find(|(etc, _)| policies.starts_with(root.join(etc)))
-        .and_then(|(_, marks)| distribution(root, marks))
-}
-
 /// Module PKCS#11 de p11-kit : il donne à Firefox les autorités du magasin du
 /// système, dont celle de KidWarden.
 pub fn p11_kit_trust(root: &Path) -> Option<String> {
@@ -135,9 +127,8 @@ pub struct Applied {
     pub path: PathBuf,
     /// Le fichier n'existait pas : il est supprimé au retrait.
     pub created: bool,
-    /// Contenu repris de la distribution à la création (absent des états notés avant la
-    /// version 0.1.0-rc.14).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Contenu repris de la distribution à la création, s'il y en avait un.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<Value>,
     /// Valeur d'origine des clés changées (`None` : absente).
     pub previous: Vec<(Vec<String>, Option<Value>)>,
@@ -282,7 +273,7 @@ pub fn apply(
 
 /// Remet les clés d'origine ; supprime le fichier s'il a été créé par le démon et
 /// qu'il ne porte rien d'autre que ce qu'il avait repris de la distribution.
-pub fn remove(st: &Applied, distribution: Option<&Path>) -> io::Result<()> {
+pub fn remove(st: &Applied) -> io::Result<()> {
     let Some(mut doc) = read(&st.path)? else {
         return Ok(());
     };
@@ -292,17 +283,9 @@ pub fn remove(st: &Applied, distribution: Option<&Path>) -> io::Result<()> {
             prune(policies, p);
         }
     }
-    let base = match &st.base {
-        Some(b) => b.clone(),
-        None => distribution
-            .map(read)
-            .transpose()?
-            .flatten()
-            .unwrap_or_else(|| json!({})),
-    };
     let empty = doc.get("policies").is_none_or(|p| p == &json!({}))
         && doc.as_object().is_some_and(|m| m.len() <= 1);
-    if st.created && (doc == base || empty) {
+    if st.created && (st.base.as_ref() == Some(&doc) || empty) {
         fs::remove_file(&st.path)?;
     } else {
         write(&st.path, &doc)?;
@@ -379,7 +362,7 @@ mod tests {
         fs::write(&dist, r#"{"policies":{"DisableAppUpdate":true}}"#).unwrap();
         let target = Target {
             policies: root.join("etc/firefox/policies/policies.json"),
-            distribution: Some(dist.clone()),
+            distribution: Some(dist),
         };
         let mut dirs = Vec::new();
         let w = wanted(true, Some("/p11.so"));
@@ -403,7 +386,7 @@ mod tests {
         // seconde passe : rien ne change
         let st2 = apply(&target, &w, Some(st.clone()), &mut dirs).unwrap();
         assert_eq!(st2, st);
-        remove(&st2, Some(&dist)).unwrap();
+        remove(&st2).unwrap();
         assert!(!target.policies.exists());
         fs::remove_dir_all(&root).unwrap();
     }
@@ -440,7 +423,7 @@ mod tests {
         .unwrap();
         let doc = read(&target.policies).unwrap().unwrap();
         assert_eq!(doc["policies"]["DNSOverHTTPS"], json!({"Enabled": true}));
-        remove(&st, None).unwrap();
+        remove(&st).unwrap();
         assert_eq!(read(&target.policies).unwrap().unwrap(), original);
         fs::remove_dir_all(&root).unwrap();
     }

@@ -137,13 +137,6 @@ The guest account and accounts from a directory (LDAP, Active Directory, systemd
 filtered from their first connection. A directory account appears in the interface once it
 has logged in; time limits close its sessions without locking its password.
 
-### File from a 0.1.0 version
-
-The 0.1.0 versions had a single set of filtering rules for all accounts. At first start, the
-daemon turns it into a profile, `mon_filtrage`, used by default: nothing changes for the
-accounts, and the three supplied profiles are added. The old file is kept next to the new one
-as `kidwarden.toml.v1`. Importing and `config apply` also accept these old files.
-
 ### Limits for each day: `[users.NAME.schedule.DAY]`
 
 `DAY` goes from `monday` to `sunday`. A missing day has no limit.

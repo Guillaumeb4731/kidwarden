@@ -138,13 +138,6 @@ filtrés dès leur première connexion. Un compte d'annuaire apparaît dans l'in
 qu'il a ouvert une session ; les horaires ferment ses sessions, sans verrouiller son mot de
 passe.
 
-### Fichier d'une version 0.1.0
-
-Les versions 0.1.0 n'avaient qu'un seul filtrage pour tous les comptes. Au premier
-démarrage, le démon en fait un profil, `mon_filtrage`, donné par défaut : rien ne change pour
-les comptes, et les trois profils fournis s'ajoutent. L'ancien fichier est gardé à côté, sous
-le nom `kidwarden.toml.v1`. L'import et `config apply` acceptent aussi ces anciens fichiers.
-
 ### Limites par jour : `[users.NOM.schedule.JOUR]`
 
 `JOUR` va de `monday` à `sunday`. Un jour absent n'a aucune limite.
