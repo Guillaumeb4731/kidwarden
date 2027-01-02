@@ -1,8 +1,8 @@
 // État partagé et échanges avec le démon kidwardend (commande Tauri « request »).
 // Les modifications restent dans S.config jusqu'à « Enregistrer » ; le démon vérifie tout.
 
-import { adapted, emptyUser, pruned, sameConfig } from "./config.ts";
-import type { Category, Config, DaemonError, Reply, Request, Status, SystemUser, UserConfig } from "./types.ts";
+import { adapted, emptyUser, freeId, pruned, sameConfig } from "./config.ts";
+import type { Category, Config, DaemonError, Profile, Reply, Request, Status, SystemUser, UserConfig } from "./types.ts";
 import { m, tx } from "./i18n.ts";
 
 interface State {
@@ -22,6 +22,8 @@ interface State {
   toast: { text: string; error: boolean } | null;
   catSearch: string;
   selectedUser: string;
+  profile: string; // profil ouvert dans l'éditeur (adresse #profils/…), ou ""
+  shipped: Record<string, Profile>; // profils fournis, tels qu'à l'installation
 }
 
 export const S: State = $state({
@@ -41,6 +43,8 @@ export const S: State = $state({
   toast: null,
   catSearch: "",
   selectedUser: "",
+  profile: "",
+  shipped: {},
 });
 
 export const isDirty = () => !sameConfig(S.config, S.saved);
@@ -121,6 +125,7 @@ export async function loadAll(): Promise<boolean> {
   if (config.type === "error") return refused(config);
   S.status = status;
   S.catalog = catalog.categories;
+  S.shipped = catalog.profiles ?? {};
   S.users = users.users;
   setConfig(config.config, config.revision);
   return true;
@@ -148,6 +153,25 @@ function setConfig(config: Config, revision: number) {
 export function userOf(name: string): UserConfig {
   if (!S.config.users[name]) S.config.users[name] = emptyUser();
   return S.config.users[name]; // relu : c'est la version suivie par Svelte
+}
+
+/// Ajoute un profil copié d'un autre (à défaut, du profil par défaut) ; rend son identifiant.
+export function addProfile(from: string, name: string): string {
+  const source = S.config.profiles[from] ?? S.shipped.ado ?? S.config.profiles[S.config.filtering.default_profile];
+  const id = freeId(name, Object.keys(S.config.profiles));
+  S.config.profiles[id] = { ...$state.snapshot(source), name: name.slice(0, 40) };
+  return id;
+}
+
+export function removeProfile(id: string) {
+  delete S.config.profiles[id];
+  dropDrafts(`profiles/${id}/`);
+}
+
+/// Remet un profil fourni comme à l'installation.
+export function resetProfile(id: string) {
+  S.config.profiles[id] = $state.snapshot(S.shipped[id]);
+  dropDrafts(`profiles/${id}/`);
 }
 
 /// Oublie les textes en cours de saisie dont l'identifiant commence par prefix.

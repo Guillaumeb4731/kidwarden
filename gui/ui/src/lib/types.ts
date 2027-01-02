@@ -17,25 +17,30 @@ export interface DayLimits {
 }
 
 export interface UserConfig {
-  privileged?: boolean; // absent = selon les droits du compte
+  privileged?: boolean; // vrai = non filtré ; absent = selon le profil et les droits
+  profile?: string; // absent = profil par défaut
   time_limits: boolean;
   schedule: Record<Day, DayLimits>;
 }
 
+/// Profil de filtrage.
+export interface Profile {
+  name?: string; // absent : profil fourni, nom traduit (m.profiles.names)
+  mode: FilterMode;
+  blacklist: string[];
+  whitelist: string[];
+  blocked_domains: string[];
+  allowed_domains: string[];
+  strict_whitelist: boolean;
+  allowed_addresses: string[];
+  blocked_addresses: string[];
+  safesearch: Record<Engine, boolean>;
+}
+
 export interface Config {
   version: number;
-  filtering: {
-    enabled: boolean;
-    mode: FilterMode;
-    blacklist: string[];
-    whitelist: string[];
-    blocked_domains: string[];
-    allowed_domains: string[];
-    strict_whitelist: boolean;
-    allowed_addresses: string[];
-    blocked_addresses: string[];
-  };
-  safesearch: Record<Engine, boolean>;
+  filtering: { enabled: boolean; default_profile: string };
+  profiles: Record<string, Profile>;
   time_limits: { enabled: boolean; uncounted_addresses: string[] };
   updates: { auto: boolean; interval_days: number };
   dns: { servers: string[]; log: boolean }; // pas réglable dans l'interface, renvoyé tel quel
@@ -56,6 +61,8 @@ export interface Dns {
   allowed: number;
   missing: string[];
   last_error: Text | null;
+  /// Un résolveur par profil en usage ; en route quand un de ses comptes a une session.
+  profiles: { profile: string; wanted: boolean; responding: boolean; blocked: number; allowed: number }[];
 }
 
 export interface Firewall {
@@ -163,7 +170,7 @@ interface SimpleReplies {
   hello: { type: "hello"; protocol: number; daemon_version: string; uid: number; authorized: boolean };
   authenticate: { type: "authorized" };
   status: { type: "status" } & Status;
-  catalog: { type: "catalog"; categories: Category[] };
+  catalog: { type: "catalog"; categories: Category[]; profiles?: Record<string, Profile> };
   list_users: { type: "users"; users: SystemUser[] };
   get_config: { type: "config"; config: Config; revision: number };
   update_lists: { type: "lists" } & Lists;
