@@ -3,7 +3,7 @@
 Changes that matter to users. Every version is on the
 [releases page](https://github.com/Guillaumeb4731/kidwarden/releases).
 
-## Unreleased
+## 1.0.0-rc.1 (2027-01-02)
 
 - New: filtering profiles. Each child can have their own rules: categories, sites, addresses
   and safe search. Three profiles are supplied (Child, Preteen and Teen); you can edit them,
